@@ -8,11 +8,9 @@ import React, {
   useState
 } from 'react';
 import {
-  uid,
   loadStorage,
-  saveStorage,
+  removeStorage,
   overlap,
-  passesFilter,
   HOLD_DURATION,
   isHeld
 } from '../utils/helpers';
@@ -87,12 +85,19 @@ export function AppProvider({ children }) {
   const [convos, setConvosState] = useState([]);
   const [ratings, setRatings] = useState([]);
   const [blocks, setBlocks] = useState([]);
-  const [saved, setSaved] = useState(() => loadStorage('cs_saved', []));
-  const [searches, setSearches] = useState(() => loadStorage('cs_searches', []));
-  const [notifs, setNotifs] = useState(() => loadStorage('cs_notifs', []));
+  const [saved, setSaved] = useState([]);
+  const [searches, setSearches] = useState([]);
+  const [notifs, setNotifs] = useState([]);
+  const [groups, setGroups] = useState([]);
+  const [groupInvites, setGroupInvites] = useState([]);
   const [typing, setTyping] = useState(() => loadStorage('cs_typing', {}));
   const convosRef = useRef([]);
   const profileRef = useRef([]);
+  const dataOwnerRef = useRef(null);
+
+  useEffect(() => {
+    ['cs_saved', 'cs_searches', 'cs_notifs'].forEach(removeStorage);
+  }, []);
 
   const toast = useCallback((msg) => {
     setToastMsg(msg);
@@ -117,6 +122,11 @@ export function AppProvider({ children }) {
       setConvos([]);
       setRatings([]);
       setBlocks([]);
+      setSaved([]);
+      setSearches([]);
+      setNotifs([]);
+      setGroups([]);
+      setGroupInvites([]);
       setDataLoading(false);
       return;
     }
@@ -131,12 +141,52 @@ export function AppProvider({ children }) {
         supabase.from('blocks').select('*'),
         supabase.from('donation_claims').select('*')
       ]);
+      const [
+        savedListingResult,
+        savedSearchResult,
+        notificationResult,
+        groupMembershipResult,
+        groupInviteResult
+      ] = await Promise.all([
+        supabase.from('saved_listings').select('listing_id').eq('user_id', authUser.id),
+        supabase.from('saved_searches').select('*').eq('user_id', authUser.id).order('created_at', { ascending: true }),
+        supabase.from('user_notifications').select('*').eq('recipient_id', authUser.id).order('created_at', { ascending: true }),
+        supabase.from('campus_group_memberships').select('group_id,role').eq('user_id', authUser.id),
+        supabase
+          .from('campus_group_invites')
+          .select('id,group_id,invited_by,created_at')
+          .eq('invitee_id', authUser.id)
+          .is('accepted_at', null)
+      ]);
       const initialError =
-        profileResult.error || listingResult.error || ratingResult.error || blockResult.error || claimResult.error;
+        profileResult.error ||
+        listingResult.error ||
+        ratingResult.error ||
+        blockResult.error ||
+        claimResult.error ||
+        savedListingResult.error ||
+        savedSearchResult.error ||
+        notificationResult.error ||
+        groupMembershipResult.error ||
+        groupInviteResult.error;
       if (initialError) throw initialError;
 
       const profileRows = profileResult.data || [];
+      const groupMemberships = groupMembershipResult.data || [];
+      const groupInvitesForUser = groupInviteResult.data || [];
+      const groupIds = [...new Set([
+        ...groupMemberships.map((membership) => membership.group_id),
+        ...groupInvitesForUser.map((invite) => invite.group_id)
+      ])];
+      let groupRows = [];
+      if (groupIds.length) {
+        const groupResult = await supabase.from('campus_groups').select('*').in('id', groupIds);
+        if (groupResult.error) throw groupResult.error;
+        groupRows = groupResult.data || [];
+      }
+      if (dataOwnerRef.current !== authUser.id) return;
       const profileById = new Map(profileRows.map((profile) => [profile.id, profile]));
+      const groupById = new Map(groupRows.map((group) => [group.id, group]));
       const claimsByListing = new Map();
       for (const claim of claimResult.data || []) {
         const claimant = profileById.get(claim.claimant_id);
@@ -179,6 +229,47 @@ export function AppProvider({ children }) {
           to: profileById.get(row.blocked_id)?.email || '',
           t: new Date(row.created_at).getTime()
         }))
+      );
+      setSaved(
+        (savedListingResult.data || []).map((row) => ({
+          u: authUser.email,
+          id: row.listing_id
+        }))
+      );
+      setSearches(
+        (savedSearchResult.data || []).map((row) => ({
+          id: row.id,
+          owner: authUser.email,
+          label: row.label,
+          ...(row.criteria || {})
+        }))
+      );
+      setNotifs(
+        (notificationResult.data || []).map((row) => ({
+          id: row.id,
+          to: authUser.email,
+          text: row.text,
+          listingId: row.listing_id,
+          t: new Date(row.created_at).getTime(),
+          read: Boolean(row.read_at)
+        }))
+      );
+      setGroups(
+        groupMemberships
+          .map((membership) => ({
+            ...groupById.get(membership.group_id),
+            role: membership.role
+          }))
+          .filter((group) => group.id)
+      );
+      setGroupInvites(
+        groupInvitesForUser
+          .map((invite) => ({
+            ...invite,
+            group: groupById.get(invite.group_id),
+            inviter: profileById.get(invite.invited_by)?.full_name || 'Student'
+          }))
+          .filter((invite) => invite.group)
       );
 
       const convoResult = await supabase
@@ -260,6 +351,7 @@ export function AppProvider({ children }) {
       setConvosState(nextConvos);
       setDataLoading(false);
     } catch (error) {
+      if (dataOwnerRef.current !== authUser.id) return;
       setDataLoading(false);
       setAppError(`Couldn't load Campus Swap data: ${error.message}`);
     }
@@ -274,6 +366,23 @@ export function AppProvider({ children }) {
     const applySession = (session) => {
       if (!active) return;
       const authUser = session?.user;
+      const nextUserId = authUser?.id || null;
+      if (dataOwnerRef.current !== nextUserId) {
+        dataOwnerRef.current = nextUserId;
+        profileRef.current = [];
+        convosRef.current = [];
+        setProfiles([]);
+        setListings([]);
+        setConvosState([]);
+        setRatings([]);
+        setBlocks([]);
+        setSaved([]);
+        setSearches([]);
+        setNotifs([]);
+        setGroups([]);
+        setGroupInvites([]);
+        setAppError('');
+      }
       if (!authUser) {
         setUser(null);
         setAuthLoading(false);
@@ -331,6 +440,7 @@ export function AppProvider({ children }) {
   const [reportModal, setReportModal] = useState({ open: false, type: '', target: '', label: '' });
   const [adminModal, setAdminModal] = useState({ open: false });
   const [alertsModal, setAlertsModal] = useState({ open: false });
+  const [groupsModal, setGroupsModal] = useState({ open: false });
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [activeChatId, setActiveChatId] = useState(null);
 
@@ -437,16 +547,26 @@ export function AppProvider({ children }) {
   );
 
   const notify = useCallback(
-    (toEmail, text, listingId) => {
-      if (!toEmail || (user && toEmail === user.email)) return;
-      const next = [
-        ...loadStorage('cs_notifs', []),
-        { id: uid(), to: toEmail, text, listingId, t: Date.now(), read: false }
-      ];
-      saveStorage('cs_notifs', next);
-      setNotifs(next);
+    async (toEmail, text, listingId) => {
+      if (!supabase || !user?.emailVerified || !toEmail || toEmail === user.email) return;
+      const recipient = profileRef.current.find((profile) => profile.email === toEmail);
+      if (!recipient) {
+        toast("Couldn't find the alert recipient.");
+        return;
+      }
+      try {
+        const { error } = await supabase.from('user_notifications').insert({
+          sender_id: user.id,
+          recipient_id: recipient.id,
+          listing_id: listingId || null,
+          text
+        });
+        if (error) toast(`Couldn't send alert: ${error.message}`);
+      } catch (error) {
+        toast(`Couldn't send alert: ${error.message}`);
+      }
     },
-    [user]
+    [user, toast]
   );
 
   const runMatching = useCallback(
@@ -474,11 +594,8 @@ export function AppProvider({ children }) {
             notify(listing.owner, `“${item.title}” was just posted and matches your request “${listing.title}”.`, item.id)
           );
       }
-      searches
-        .filter((search) => search.owner !== item.owner && passesFilter(item, search))
-        .forEach((search) => notify(search.owner, `New listing for your saved search (${search.label}): ${item.title}.`, item.id));
     },
-    [listings, blocks, searches, notify]
+    [listings, blocks, notify]
   );
 
   const saveListingItem = useCallback(
@@ -522,12 +639,15 @@ export function AppProvider({ children }) {
           ? current.map((listing) => (listing.id === editId ? savedListing : listing))
           : [...current, savedListing]
       );
-      if (!editId) runMatching(savedListing);
+      if (!editId) {
+        runMatching(savedListing);
+        await refreshData(user);
+      }
       setPostModal({ open: false, type: 'sell', title: '', editItem: null });
       toast(editId ? 'Listing updated' : savedListing.type === 'request' ? 'Request posted' : 'Listing published');
       return true;
     },
-    [user, toast, runMatching]
+    [user, toast, runMatching, refreshData]
   );
 
   const deleteListing = useCallback(
@@ -720,18 +840,85 @@ export function AppProvider({ children }) {
 
   const toggleSave = useCallback(
     (listingId) => {
-      requireLogin(() => {
+      requireLogin(async () => {
         const has = saved.some((item) => item.u === user.email && item.id === listingId);
-        const next = has
-          ? saved.filter((item) => !(item.u === user.email && item.id === listingId))
-          : [...saved, { u: user.email, id: listingId }];
-        setSaved(next);
-        saveStorage('cs_saved', next);
+        const result = has
+          ? await supabase
+              .from('saved_listings')
+              .delete()
+              .eq('user_id', user.id)
+              .eq('listing_id', listingId)
+          : await supabase.from('saved_listings').insert({
+              user_id: user.id,
+              listing_id: listingId
+            });
+        if (result.error) {
+          toast(`Couldn't update saved listings: ${result.error.message}`);
+          return;
+        }
+        setSaved((current) =>
+          has
+            ? current.filter((item) => !(item.u === user.email && item.id === listingId))
+            : [...current, { u: user.email, id: listingId }]
+        );
         toast(has ? 'Removed from saved' : 'Saved to your wishlist');
       });
     },
     [saved, user, requireLogin, toast]
   );
+
+  const saveSearch = useCallback(
+    async (label, criteria) => {
+      if (!supabase || !user?.emailVerified) {
+        toast('Verify your email before saving a search.');
+        return false;
+      }
+      const { data, error } = await supabase
+        .from('saved_searches')
+        .insert({ user_id: user.id, label, criteria })
+        .select('id')
+        .single();
+      if (error) {
+        toast(`Couldn't save search: ${error.message}`);
+        return false;
+      }
+      setSearches((current) => [...current, { id: data.id, owner: user.email, label, ...criteria }]);
+      toast("Search saved. You'll get an alert for new matches.");
+      return true;
+    },
+    [user, toast]
+  );
+
+  const deleteSavedSearch = useCallback(
+    async (searchId) => {
+      if (!supabase || !user) return;
+      const { error } = await supabase
+        .from('saved_searches')
+        .delete()
+        .eq('id', searchId)
+        .eq('user_id', user.id);
+      if (error) {
+        toast(`Couldn't remove saved search: ${error.message}`);
+        return;
+      }
+      setSearches((current) => current.filter((search) => search.id !== searchId));
+    },
+    [user, toast]
+  );
+
+  const markNotificationsRead = useCallback(async () => {
+    if (!supabase || !user) return;
+    const { error } = await supabase
+      .from('user_notifications')
+      .update({ read_at: new Date().toISOString() })
+      .eq('recipient_id', user.id)
+      .is('read_at', null);
+    if (error) {
+      toast(`Couldn't mark alerts as read: ${error.message}`);
+      return;
+    }
+    setNotifs((current) => current.map((notification) => ({ ...notification, read: true })));
+  }, [user, toast]);
 
   const toggleBlock = useCallback(
     async (otherEmail) => {
@@ -760,6 +947,115 @@ export function AppProvider({ children }) {
     [blocks, user, requireLogin, toast, nameOf]
   );
 
+  const createPrivateGroup = useCallback(
+    async (name, description) => {
+      if (!supabase || !user?.emailVerified) {
+        toast('Verify your email before creating a group.');
+        return false;
+      }
+      const { data, error } = await supabase.rpc('create_private_group', {
+        p_name: name.trim(),
+        p_description: description.trim()
+      });
+      if (error) {
+        toast(`Couldn't create group: ${error.message}`);
+        return false;
+      }
+      await refreshData(user);
+      return data;
+    },
+    [user, toast, refreshData]
+  );
+
+  const inviteToGroup = useCallback(
+    async (groupId, email) => {
+      const invitee = profileRef.current.find(
+        (profile) => profile.email === email.trim().toLowerCase()
+      );
+      if (!invitee || !user || !supabase) {
+        toast("Couldn't find a campus account for that email.");
+        return false;
+      }
+      const { error } = await supabase.from('campus_group_invites').insert({
+        group_id: groupId,
+        invitee_id: invitee.id,
+        invited_by: user.id
+      });
+      if (error) {
+        toast(`Couldn't send invitation: ${error.message}`);
+        return false;
+      }
+      toast('Group invitation sent');
+      return true;
+    },
+    [user, toast]
+  );
+
+  const acceptGroupInvite = useCallback(
+    async (inviteId) => {
+      if (!supabase || !user) return false;
+      const { error } = await supabase.rpc('accept_private_group_invite', {
+        p_invite_id: inviteId
+      });
+      if (error) {
+        toast(`Couldn't accept invitation: ${error.message}`);
+        return false;
+      }
+      await refreshData(user);
+      return true;
+    },
+    [user, toast, refreshData]
+  );
+
+  const leavePrivateGroup = useCallback(
+    async (groupId) => {
+      if (!supabase || !user) return false;
+      const { error } = await supabase
+        .from('campus_group_memberships')
+        .delete()
+        .eq('group_id', groupId)
+        .eq('user_id', user.id);
+      if (error) {
+        toast(`Couldn't leave group: ${error.message}`);
+        return false;
+      }
+      await refreshData(user);
+      return true;
+    },
+    [user, toast, refreshData]
+  );
+
+  const deletePrivateGroup = useCallback(
+    async (groupId) => {
+      if (!supabase || !user) return false;
+      const { error } = await supabase.from('campus_groups').delete().eq('id', groupId);
+      if (error) {
+        toast(`Couldn't delete group: ${error.message}`);
+        return false;
+      }
+      await refreshData(user);
+      return true;
+    },
+    [user, toast, refreshData]
+  );
+
+  const createGroupPost = useCallback(
+    async (groupId, text) => {
+      if (!supabase || !user) return false;
+      const { error } = await supabase.from('campus_group_posts').insert({
+        group_id: groupId,
+        author_id: user.id,
+        text: text.trim()
+      });
+      if (error) {
+        toast(`Couldn't post to group: ${error.message}`);
+        return false;
+      }
+      return true;
+    },
+    [user, toast]
+  );
+
   const persistConversations = useCallback(
     async (nextConvos) => {
       const previousConvos = convosRef.current;
@@ -772,25 +1068,23 @@ export function AppProvider({ children }) {
         const secondId = profileByEmail.get(convo.seller)?.id;
         if (!firstId || !secondId) continue;
         const previous = previousConvos.find((item) => item.id === convo.id);
-        const ownParticipant = convo.buyer === user.email ? 1 : 2;
-        const metadata = {};
-        if (convo.hidden && Object.hasOwn(convo.hidden, user.email)) {
-          metadata[`participant${ownParticipant}_hidden_at`] = convo.hidden[user.email]
-            ? new Date().toISOString()
-            : null;
-        }
-        if (convo.readAt && Object.hasOwn(convo.readAt, user.email)) {
-          metadata[`participant${ownParticipant}_read_at`] = convo.readAt[user.email]
-            ? new Date(convo.readAt[user.email]).toISOString()
-            : null;
-        }
-        if (convo.cleared && Object.hasOwn(convo.cleared, user.email)) {
-          metadata[`participant${ownParticipant}_cleared_at`] = convo.cleared[user.email]
-            ? new Date(convo.cleared[user.email]).toISOString()
-            : null;
-        }
-        if (Object.keys(metadata).length) {
-          const { error } = await supabase.from('conversations').update(metadata).eq('id', convo.id);
+        const hasOwnConversationState =
+          convo.hidden && Object.hasOwn(convo.hidden, user.email);
+        const hasOwnReadState =
+          convo.readAt && Object.hasOwn(convo.readAt, user.email);
+        const hasOwnClearedState =
+          convo.cleared && Object.hasOwn(convo.cleared, user.email);
+        if (hasOwnConversationState || hasOwnReadState || hasOwnClearedState) {
+          const { error } = await supabase.rpc('update_my_conversation_state', {
+            p_conversation_id: convo.id,
+            p_hidden_at: convo.hidden?.[user.email] ? new Date().toISOString() : null,
+            p_read_at: convo.readAt?.[user.email]
+              ? new Date(convo.readAt[user.email]).toISOString()
+              : null,
+            p_cleared_at: convo.cleared?.[user.email]
+              ? new Date(convo.cleared[user.email]).toISOString()
+              : null
+          });
           if (error) toast(`Couldn't update conversation: ${error.message}`);
         }
 
@@ -916,15 +1210,6 @@ export function AppProvider({ children }) {
         };
         const currentConvos = convosRef.current;
         setConvos([...currentConvos.filter((item) => item.id !== visibleConversation.id), visibleConversation]);
-        if (conversation.hidden?.[user.email]) {
-          const { error: unhideError } = await supabase
-            .from('conversations')
-            .update({
-              [conversation.buyer === user.email ? 'participant1_hidden_at' : 'participant2_hidden_at']: null
-            })
-            .eq('id', conversation.id);
-          if (unhideError) toast(`Couldn't restore conversation: ${unhideError.message}`);
-        }
         setActiveChatId(conversation.id);
         setIsChatOpen(true);
       });
@@ -983,15 +1268,23 @@ export function AppProvider({ children }) {
       blocks,
       setBlocks,
       saved,
-      setSaved,
       toggleSave,
+      saveSearch,
+      deleteSavedSearch,
+      markNotificationsRead,
       toggleBlock,
       searches,
-      setSearches,
       notifs,
-      setNotifs,
       typing,
       setTyping,
+      groups,
+      groupInvites,
+      createPrivateGroup,
+      inviteToGroup,
+      acceptGroupInvite,
+      leavePrivateGroup,
+      deletePrivateGroup,
+      createGroupPost,
       toast,
       toastMsg,
       requireLogin,
@@ -1032,7 +1325,9 @@ export function AppProvider({ children }) {
       adminModal,
       setAdminModal,
       alertsModal,
-      setAlertsModal
+      setAlertsModal,
+      groupsModal,
+      setGroupsModal
     }),
     [
       user,
@@ -1057,10 +1352,21 @@ export function AppProvider({ children }) {
       blocks,
       saved,
       toggleSave,
+      saveSearch,
+      deleteSavedSearch,
+      markNotificationsRead,
       toggleBlock,
       searches,
       notifs,
       typing,
+      groups,
+      groupInvites,
+      createPrivateGroup,
+      inviteToGroup,
+      acceptGroupInvite,
+      leavePrivateGroup,
+      deletePrivateGroup,
+      createGroupPost,
       toast,
       toastMsg,
       requireLogin,
@@ -1087,7 +1393,8 @@ export function AppProvider({ children }) {
       swapModal,
       reportModal,
       adminModal,
-      alertsModal
+      alertsModal,
+      groupsModal
     ]
   );
 

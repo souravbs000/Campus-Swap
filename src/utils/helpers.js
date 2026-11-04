@@ -179,3 +179,12 @@ export const saveStorage = (key, val) => {
     return false;
   }
 };
+
+export const removeStorage = (key) => {
+  try {
+    localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+};

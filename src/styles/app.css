@@ -790,6 +790,12 @@ footer {
   color: #D3DBEA;
 }
 
+.modal-content label.terms-consent {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.55rem;
+}
+
 .modal-content input:not([type="radio"]):not([type="checkbox"]),
 .modal-content select,
 .modal-content textarea {
@@ -1057,7 +1063,7 @@ footer {
   position: fixed;
   inset: 0 0 0 auto;
   width: min(760px, 100vw);
-  background: #0D1420;
+  background: #0B141A;
   z-index: 120;
   display: grid;
   grid-template-columns: 260px 1fr;
@@ -1071,8 +1077,8 @@ footer {
 }
 
 .chat-inbox {
-  background: #0D1420;
-  border-right: 1px solid #263249;
+  background: #111B21;
+  border-right: 1px solid #26343B;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1084,13 +1090,38 @@ footer {
   justify-content: space-between;
   align-items: center;
   padding: 1rem 1rem 0.5rem;
-  background: #111A29;
-  border-bottom: 1px solid #263249;
+  background: #202C33;
+  border-bottom: 1px solid #26343B;
 }
 
 .chat-top h2 {
   font-size: 1.3rem;
   margin: 0;
+}
+
+.chat-close {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #D1D7DB;
+  font: 400 1.7rem/1 "DM Sans", sans-serif;
+  cursor: pointer;
+}
+
+.chat-close:hover {
+  background: #37464F;
+  color: #fff;
+}
+
+.chat-close:focus-visible {
+  outline: 2px solid #25D366;
+  outline-offset: 2px;
 }
 
 #convoList {
@@ -1105,7 +1136,7 @@ footer {
   border: 0;
   background: transparent;
   padding: 0.8rem 1rem;
-  border-bottom: 1px solid #202A3D;
+  border-bottom: 1px solid #202C33;
   cursor: pointer;
   font: inherit;
   color: var(--ink);
@@ -1113,7 +1144,7 @@ footer {
 }
 
 #convoList button[aria-current="true"] {
-  background: #1A263A;
+  background: #202C33;
 }
 
 #convoList strong {
@@ -1142,18 +1173,19 @@ footer {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: #0D1420;
+  background: #0B141A;
 }
 
 .thread-head {
   padding: 1rem;
-  border-bottom: 1px solid #263249;
-  background: #111A29;
+  border-bottom: 1px solid #26343B;
+  background: #202C33;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
   min-height: 4.2rem;
+  flex-wrap: wrap;
 }
 
 .thread-head strong {
@@ -1172,9 +1204,18 @@ footer {
   flex-wrap: wrap;
   gap: 0.3rem 1rem;
   padding: 0.4rem 1rem;
-  border-bottom: 1px solid #263249;
+  border-bottom: 1px solid #26343B;
   font-size: 0.85rem;
-  background: #0F1725;
+  background: #111B21;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 0.35rem;
 }
 
 .thread-body {
@@ -1184,16 +1225,20 @@ footer {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  background: #0A101A;
+  background-color: #0B141A;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(134, 153, 161, 0.06) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 75% 65%, rgba(134, 153, 161, 0.05) 0 1px, transparent 1.5px);
+  background-size: 26px 26px, 34px 34px;
 }
 
 .bubble {
   max-width: 78%;
   padding: 0.55rem 0.9rem;
-  border-radius: 16px;
-  background: #182236;
-  border: 1px solid #2B3850;
-  color: #E9EFFB;
+  border-radius: 8px;
+  background: #202C33;
+  border: 0;
+  color: #E9EDEF;
   overflow-wrap: anywhere;
   cursor: default;
   position: relative;
@@ -1201,9 +1246,8 @@ footer {
 
 .bubble.me {
   align-self: flex-end;
-  background: linear-gradient(135deg, #326AC2, #244B91);
+  background: #005C4B;
   color: #fff;
-  border-color: transparent;
   border-bottom-right-radius: 4px;
 }
 
@@ -1224,12 +1268,12 @@ footer {
 .bubble time {
   display: block;
   font-size: 0.72rem;
-  color: #C0CBE0;
+  color: #AEBAC1;
   margin-top: 0.1rem;
 }
 
 .bubble.me time {
-  color: #D9E5FA;
+  color: #B8D7CE;
 }
 
 .seen {
@@ -1284,7 +1328,7 @@ footer {
   padding: 0.5rem 0.9rem;
   border-top: 1px solid #34425A;
   border-left: 4px solid var(--gold);
-  background: #1D2637;
+  background: #202C33;
 }
 
 .reply-bar div { min-width: 0; }
@@ -1293,8 +1337,8 @@ footer {
 .reply-bar button { border: 0; background: none; font-size: 1.1rem; cursor: pointer; color: var(--ink); padding: 0.3rem 0.5rem; }
 
 .chat-tools {
-  border-top: 1px solid #263249;
-  background: #111827;
+  border-top: 1px solid #26343B;
+  background: #202C33;
 }
 
 .spots, .deal-row {
@@ -1304,7 +1348,7 @@ footer {
   gap: 0.4rem;
   padding: 0.4rem 1rem;
   font-size: 0.85rem;
-  color: #B9C4D7;
+  color: #AEBAC1;
 }
 
 .spots .chip {
@@ -1350,23 +1394,33 @@ footer {
   display: flex;
   gap: 0.5rem;
   padding: 0.8rem;
-  border-top: 1px solid #263249;
-  background: #111827;
+  border-top: 1px solid #26343B;
+  background: #202C33;
 }
 
 .msg-form input {
   flex: 1;
-  border: 1px solid #2B3850;
+  border: 1px solid #3B4A52;
   border-radius: 999px;
   padding: 0.6rem 1rem;
-  background: #111827;
-  color: var(--ink);
+  background: #2A3942;
+  color: #E9EDEF;
   min-width: 0;
   outline: none;
 }
 
 .msg-form input:focus {
-  border-color: #8DB7FF;
+  border-color: #25D366;
+}
+
+.msg-form .btn-accent {
+  background: #25D366;
+  color: #082D1B;
+  box-shadow: none;
+}
+
+.msg-form .btn-accent:hover {
+  background: #42DC7A;
 }
 
 /* Toast */
@@ -1567,6 +1621,8 @@ div.alert-row {
   .nav { gap: 0.5rem; }
   .nav .btn { padding: 0.55rem 0.85rem; font-size: 0.88rem; }
   .who { display: none; }
+  .filters { width: 100%; flex-wrap: wrap; }
+  .filters select { min-width: 0; max-width: 100%; flex: 1 1 10rem; }
   #chat { grid-template-columns: 1fr; }
   .chat-inbox.has-active { display: none; }
   .chat-thread.has-no-active { display: none; }
@@ -1577,4 +1633,97 @@ div.alert-row {
     top: 43%;
     opacity: 0.65;
   }
+}
+
+.groups-modal {
+  width: min(940px, 100%);
+}
+
+.groups-heading,
+.group-detail-heading,
+.group-invite-row,
+.group-invite-form {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.groups-heading { margin-bottom: 1rem; }
+.groups-heading h2 { margin-bottom: 0.2rem; }
+.groups-heading .chat-note { padding: 0; text-align: left; }
+.groups-layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 0.8fr) minmax(0, 1.8fr);
+  gap: 1rem;
+}
+
+.groups-list,
+.group-detail,
+.group-invites {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #27334A;
+  border-radius: 12px;
+  background: #111827;
+}
+
+.groups-list h3,
+.group-detail h3,
+.group-invites h3 { margin: 0 0 0.7rem; }
+.groups-list > button {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.4rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.groups-list > button[aria-current="true"] { background: #1A263A; border-color: #35445C; }
+.group-create-form,
+.group-post-form { display: grid; gap: 0.65rem; margin-top: 1rem; }
+.group-create-form label,
+.group-invite-form label,
+.group-post-form label { display: grid; gap: 0.3rem; }
+.group-detail-heading p { margin: 0; color: var(--muted); }
+.group-members { margin: 1rem 0; }
+.group-members summary { cursor: pointer; font-weight: 700; }
+.group-members ul { list-style: none; padding: 0; margin: 0.5rem 0; }
+.group-members li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid #27334A;
+}
+.group-members small,
+.group-invite-row small,
+.group-post small { color: var(--muted); display: block; }
+.group-invite-form { align-items: flex-end; margin-bottom: 1rem; }
+.group-invite-form label { flex: 1; min-width: 0; }
+.group-posts { display: grid; gap: 0.6rem; }
+.group-posts h4 { margin: 0; }
+.group-post {
+  padding: 0.75rem;
+  border: 1px solid #27334A;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.group-post p { margin: 0 0 0.35rem; white-space: pre-wrap; }
+.group-post .link-btn { margin-top: 0.3rem; }
+.group-post-form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.group-post-form label { min-width: 0; }
+.group-invites { margin-bottom: 1rem; }
+.group-invite-row { padding: 0.5rem 0; border-top: 1px solid #27334A; }
+
+@media (max-width: 640px) {
+  .groups-layout { grid-template-columns: 1fr; }
+  .group-invite-form { align-items: stretch; }
+  .group-post-form { grid-template-columns: 1fr; }
+  .group-detail-heading { align-items: flex-start; }
 }

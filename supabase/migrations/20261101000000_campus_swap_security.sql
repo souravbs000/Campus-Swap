@@ -7,10 +7,6 @@ create table if not exists private.admin_email_seeds (
 revoke all on schema private from public, anon, authenticated;
 revoke all on private.admin_email_seeds from public, anon, authenticated;
 
-insert into private.admin_email_seeds (email)
-values ('souravbs269@gmail.com')
-on conflict (email) do nothing;
-
 create or replace function public.is_verified_campus_user()
 returns boolean
 language sql
@@ -26,11 +22,6 @@ as $$
       and (
         lower(u.email) like '%@bmsce.ac.in'
         or lower(u.email) like '%@gmail.com'
-        or exists (
-          select 1
-          from private.admin_email_seeds s
-          where s.email = lower(u.email)
-        )
       )
   );
 $$;
@@ -75,7 +66,7 @@ begin
 
   if normalized_email not like '%@bmsce.ac.in'
      and normalized_email not like '%@gmail.com' then
-    raise exception 'Sign-up is limited to @bmsce.ac.in or @gmail.com email addresses.';
+    raise exception 'Use a @bmsce.ac.in or @gmail.com email address.';
   end if;
 
   insert into public.profiles (id, email, full_name, role)

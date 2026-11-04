@@ -29,7 +29,7 @@ npm run preview
 ### Supabase setup
 
 1. Create a Supabase project and enable email/password sign-up with email confirmation.
-2. Apply both migrations in [`supabase/migrations/`](./supabase/migrations/) in timestamp order in the Supabase SQL Editor. The first creates the schema and policies; the second enables Gmail signups for an already provisioned database.
+2. Apply all migrations in [`supabase/migrations/`](./supabase/migrations/) in timestamp order in the Supabase SQL Editor. The latest migrations remove the bundled admin seed, allow confirmed `@bmsce.ac.in` and `@gmail.com` accounts, repair missing profile rows, add per-user saved data and private groups, and enforce database-side content, upload, and rate limits.
 3. Configure the Supabase project URL and anon/public key in a root `.env.local` file:
 
 ```env
@@ -40,14 +40,12 @@ VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 Copy `.env.example` as a starting point. Only the Supabase URL and anon key belong
 in these frontend variables; never use a service-role key. Configure Supabase
 Auth's Site URL and allowed redirect URLs for the local and production app URLs.
-The database trigger restricts new registrations to `@bmsce.ac.in` and
-`@gmail.com`. Email confirmation must remain enabled.
+The database trigger allows new registrations with `@bmsce.ac.in` or
+`@gmail.com` addresses; email confirmation must remain enabled.
 
-The first migration seeds the initial admin address supplied for this project.
-That email address is promoted to admin by the database seed. No admin
-addresses are bundled into the client. Existing browser-local marketplace data
-is not imported; the Supabase database starts empty. To add an admin later,
-run in the SQL Editor:
+No admin email is seeded by default, and no admin addresses are bundled into
+the client. Existing browser-local marketplace data is not imported; the
+Supabase database starts empty. To add an admin, run in the SQL Editor:
 
 ```sql
 insert into private.admin_email_seeds (email)
@@ -71,8 +69,19 @@ delete from private.admin_email_seeds
 where email = lower('admin-address');
 ```
 
-Removing the seed changes only the admin role; both allowed email domains remain
+The latest migration removes the previously bundled admin seed and downgrades
+that account. Add an administrator only after verifying the intended campus
+address. Removing a seed changes only the admin role; the campus domain remains
 available to regular users.
+
+Saved listings, saved searches, notifications, and private groups are stored in
+Supabase with per-user or per-group RLS. Older browser-local saved items,
+searches, and alerts are cleared and are not imported. Private groups are
+invite-only; owners can invite verified campus members, and members can post
+text, leave, or delete their own posts. Group owners can delete their group.
+Database triggers enforce limits of 5 new listings, 60 chat messages and group
+posts combined, and 5 reports per verified user per hour, as well as prohibited
+listing content and resized JPEG photo constraints.
 
 ### Authorization verification checklist
 
@@ -102,8 +111,8 @@ const otherListingDelete = await supabase
 // otherListingDelete.data is [].
 ```
 
-Sign in as the seeded admin and repeat the final delete against a different
-expendable listing; `data` must contain the deleted row. RLS, not UI state,
+After creating an explicitly approved administrator, sign in with that account
+and repeat the final delete against a different expendable listing; `data` must contain the deleted row. RLS, not UI state,
 determines these results. Resolve the disposable report in the admin queue after
 the test.
 
@@ -128,7 +137,7 @@ As a normal verified user:
 3. Delete a listing owned by the other test user; the statement must return zero
    rows.
 
-Repeat check 3 with the initial admin UUID; deleting the other user's test
+Repeat check 3 with the approved admin UUID; deleting the other user's test
 listing must return one row. Roll back each test transaction so the sample data
 is not retained. The SQL policies remain the enforcement layer even if a user
 modifies the React UI or calls the Supabase API directly.
@@ -179,11 +188,14 @@ campus-swap-react/
 │           ├── ReportModal.jsx      # Safety reporting for listings, users, or chats
 │           ├── AdminReportsModal.jsx# Admin review queue for resolving/dismissing reports
 │           ├── AlertsModal.jsx      # Notifications & saved search manager
-│           ├── OfferModal.jsx       # Counter-offer negotiation in chat
+│       ├── GroupsModal.jsx      # Private group invitations, members, and posts
+│       ├── OfferModal.jsx       # Counter-offer negotiation in chat
 │           └── SwapModal.jsx        # Direct item swap proposal in chat
 └── supabase/
     └── migrations/
-        └── 20261101000000_campus_swap_security.sql
+        ├── 20261101000000_campus_swap_security.sql
+        ├── 20261101100000_allow_gmail_signup.sql
+        └── 20261104190000_secure_campus_swap_features.sql
 ```
 
 ---
@@ -200,23 +212,28 @@ campus-swap-react/
    - Client-side canvas image downscaling (720px max, 0.72 quality JPEG); listings persist in Supabase.
    - Up to 4 photos per listing with cover badge and individual deletion.
    - Move-out bundle tagging & book course codes.
-   - Prohibited content detection & live validation.
+   - Client and database-side prohibited-content and photo validation.
 
-3. **Real-time Slide-out Chat & Deals**:
+3. **Slide-out Chat & Deals**:
    - Direct messaging with unread count badges.
    - Suggested campus public meeting spots (`library entrance`, `main canteen`, etc.).
    - Quick reply chips.
    - Deal cards: **Make an offer** with Accept/Decline; **Propose a swap** with Accept/Decline.
    - Message selection: Copy, Reply (quoted preview that jumps to original), and Delete (for me / for everyone).
-   - Supabase-backed conversations/messages, participant-only RLS, and per-participant seen status.
+   - Supabase-backed conversations/messages, participant-scoped state, and sender-protected message edits/deletes.
 
-4. **Safety & Ratings**:
+4. **Saved Data & Private Groups**:
+   - Saved listings, saved searches, and notifications are stored per account in Supabase.
+   - Private, invite-only groups with member lists and text posts.
+
+5. **Safety & Ratings**:
    - 24-hour holds on listings for interested buyers.
    - Donation queue: owners can select which student claims a free item.
    - Post-exchange 5-star rating and review system.
    - Student achievement badges (*First swap*, *Regular*, *Campus hero*, *Giver*, *Trusted*).
    - User blocking and reporting system with an Admin Report Queue.
 
-5. **Server-enforced authorization**:
-   - Supabase Row Level Security protects listings, conversations, messages, ratings, blocks, and reports.
+6. **Server-enforced authorization**:
+   - Supabase Row Level Security protects listings, conversations, messages, ratings, blocks, reports, saved data, notifications, and private groups.
    - Admin role checks read `profiles.role`; report access and listing removal are independently enforced by RLS.
+   - Database triggers enforce 5 listing creations, 60 messages, and 5 reports per verified user per hour.

@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import ListingCard from './ListingCard';
 import { CATEGORIES, CONDS, PLACES } from '../constants';
-import { passesFilter, describeFilter, uid, saveStorage } from '../utils/helpers';
+import { passesFilter, describeFilter } from '../utils/helpers';
 
 export default function BrowseSection({ searchQuery, setSearchQuery, isSavedOnly, setIsSavedOnly }) {
   const {
@@ -10,8 +10,7 @@ export default function BrowseSection({ searchQuery, setSearchQuery, isSavedOnly
     user,
     blocks,
     saved,
-    searches,
-    setSearches,
+    saveSearch,
     requireLogin,
     setPostModal,
     toast
@@ -93,16 +92,7 @@ export default function BrowseSection({ searchQuery, setSearchQuery, isSavedOnly
         toast('Set a search or filter first');
         return;
       }
-      const newSearch = {
-        id: uid(),
-        owner: user.email,
-        label,
-        ...currentFilterObj
-      };
-      const updated = [...searches, newSearch];
-      setSearches(updated);
-      saveStorage('cs_searches', updated);
-      toast("Search saved. You'll get an alert for new matches.");
+      return saveSearch(label, currentFilterObj);
     });
   };
 
@@ -144,7 +134,7 @@ export default function BrowseSection({ searchQuery, setSearchQuery, isSavedOnly
       </div>
 
       <div className="chips">
-        {['All', ...CATEGORIES].map((cat) => (
+        {['All', ...CATEGORIES.filter((cat) => cat !== 'Lease')].map((cat) => (
           <button
             key={cat}
             type="button"

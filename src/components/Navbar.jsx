@@ -16,7 +16,9 @@ export default function Navbar({ onWishlistToggle, isWishlistActive }) {
     saved,
     notifs,
     setAlertsModal,
-    setAdminModal
+    setAdminModal,
+    groupInvites,
+    setGroupsModal
   } = useApp();
 
   // Unread chat messages for this user
@@ -86,6 +88,15 @@ export default function Navbar({ onWishlistToggle, isWishlistActive }) {
           >
             Alerts
             {unreadAlertsCount > 0 && <span className="badge">{unreadAlertsCount}</span>}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-ghost nav-msg"
+            onClick={() => setGroupsModal({ open: true })}
+          >
+            Groups
+            {groupInvites.length > 0 && <span className="badge">{groupInvites.length}</span>}
           </button>
 
           {isAdmin && (

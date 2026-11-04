@@ -409,8 +409,14 @@ export default function ChatDrawer() {
         <div className={`chat-inbox ${activeChatId ? 'has-active' : ''}`}>
           <div className="chat-top">
             <h2>Messages</h2>
-            <button className="btn btn-ghost" onClick={handleClose} aria-label="Close messages">
-              Close
+            <button
+              type="button"
+              className="chat-close"
+              onClick={handleClose}
+              aria-label="Close messages"
+              title="Close messages"
+            >
+              ×
             </button>
           </div>
 
@@ -504,6 +510,15 @@ export default function ChatDrawer() {
                     >
                       Cancel
                     </button>
+                    <button
+                      type="button"
+                      className="chat-close"
+                      onClick={handleClose}
+                      aria-label="Close messages"
+                      title="Close messages"
+                    >
+                      ×
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -532,6 +547,15 @@ export default function ChatDrawer() {
                       onClick={() => setActiveChatId(null)}
                     >
                       Back
+                    </button>
+                    <button
+                      type="button"
+                      className="chat-close"
+                      onClick={handleClose}
+                      aria-label="Close messages"
+                      title="Close messages"
+                    >
+                      ×
                     </button>
                   </div>
                 </div>
@@ -799,8 +823,14 @@ export default function ChatDrawer() {
             <div style={{ padding: '2rem', textAlign: 'center' }}>
               <div className="chat-top">
                 <h2>Select a conversation</h2>
-                <button className="btn btn-ghost" onClick={handleClose}>
-                  Close
+                <button
+                  type="button"
+                  className="chat-close"
+                  onClick={handleClose}
+                  aria-label="Close messages"
+                  title="Close messages"
+                >
+                  ×
                 </button>
               </div>
               <p className="chat-note">Choose a student from the inbox on the left to start chatting.</p>

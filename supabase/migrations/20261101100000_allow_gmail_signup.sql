@@ -29,7 +29,7 @@ declare
 begin
   if normalized_email not like '%@bmsce.ac.in'
      and normalized_email not like '%@gmail.com' then
-    raise exception 'Sign-up is limited to @bmsce.ac.in or @gmail.com email addresses.';
+    raise exception 'Use a @bmsce.ac.in or @gmail.com email address.';
   end if;
 
   select exists (

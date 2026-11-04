@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { saveStorage } from '../../utils/helpers';
 
 export default function AlertsModal() {
   const {
@@ -8,20 +7,18 @@ export default function AlertsModal() {
     setAlertsModal,
     user,
     notifs,
-    setNotifs,
     searches,
-    setSearches,
+    deleteSavedSearch,
+    markNotificationsRead,
     listings,
     setDetailModal
   } = useApp();
 
   useEffect(() => {
     if (alertsModal.open && user) {
-      const updated = notifs.map((n) => (n.to === user.email ? { ...n, read: true } : n));
-      setNotifs(updated);
-      saveStorage('cs_notifs', updated);
+      markNotificationsRead();
     }
-  }, [alertsModal.open, user]);
+  }, [alertsModal.open, user, markNotificationsRead]);
 
   if (!alertsModal.open || !user) return null;
 
@@ -33,9 +30,7 @@ export default function AlertsModal() {
   const mySearches = searches.filter((s) => s.owner === user.email);
 
   const handleRemoveSearch = (searchId) => {
-    const updated = searches.filter((s) => s.id !== searchId);
-    setSearches(updated);
-    saveStorage('cs_searches', updated);
+    deleteSavedSearch(searchId);
   };
 
   const handleClickAlert = (listingId) => {
