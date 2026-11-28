@@ -20,7 +20,6 @@ export default function AuthModal({ onOpenTerms }) {
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [verificationPending, setVerificationPending] = useState(false);
   const [email, setEmail] = useState('');
   const [fullname, setFullname] = useState('');
   const [password, setPassword] = useState('');
@@ -29,6 +28,7 @@ export default function AuthModal({ onOpenTerms }) {
   useEffect(() => {
     if (authModal.open) {
       setMode(authModal.mode || 'login');
+      setProviderSelected(false);
       setError('');
       setNote('');
       setAcceptedTerms(false);
@@ -50,12 +50,10 @@ export default function AuthModal({ onOpenTerms }) {
           throw new Error('Use at least three of: lowercase letters, uppercase letters, numbers, or symbols.');
         }
         await signUp(email, password, fullname);
-        setVerificationPending(true);
         setMode('login');
         setNote('Check your email and verify your address before logging in or using Campus Swap.');
       } else if (mode === 'forgot') {
         await sendPasswordReset(email);
-        setVerificationPending(false);
         setNote('If an account exists for that address, a password reset link has been sent.');
       } else if (mode === 'reset') {
         if (!hasPasswordVariety(password)) {
@@ -64,12 +62,10 @@ export default function AuthModal({ onOpenTerms }) {
         await updatePassword(password);
       } else {
         await signIn(email, password);
-        setVerificationPending(false);
         if (authModal.afterLogin) authModal.afterLogin();
       }
     } catch (submitError) {
       setError(submitError.message || 'Authentication failed.');
-      if (/confirm|verif/i.test(submitError.message || '')) setVerificationPending(true);
     } finally {
       setBusy(false);
     }
@@ -152,11 +148,15 @@ export default function AuthModal({ onOpenTerms }) {
           </div>
         ) : (
           <form onSubmit={handleSubmit}>
-            {mode === 'login' && verificationPending && (
+            {mode === 'login' && providerSelected && (
               <button
                 type="button"
                 className="link-btn auth-back"
-                onClick={() => setProviderSelected(false)}
+                onClick={() => {
+                  setProviderSelected(false);
+                  setError('');
+                  setNote('');
+                }}
               >
                 ← Back to sign-in options
               </button>
