@@ -1,0 +1,7 @@
+project_id = "campus-swap-react"
+
+[functions.health]
+verify_jwt = false
+
+[functions.marketplace-stats]
+verify_jwt = false

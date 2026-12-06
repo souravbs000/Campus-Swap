@@ -83,6 +83,25 @@ Database triggers enforce limits of 5 new listings, 60 chat messages and group
 posts combined, and 5 reports per verified user per hour, as well as prohibited
 listing content and resized JPEG photo constraints.
 
+### Edge Functions (TypeScript backend)
+
+TypeScript server-side endpoints live in `supabase/functions/` (Deno runtime):
+
+- [`supabase/functions/health/index.ts`](./supabase/functions/health/index.ts): Public health check endpoint.
+- [`supabase/functions/marketplace-stats/index.ts`](./supabase/functions/marketplace-stats/index.ts): Authenticated endpoint that validates the caller's campus account and returns active listing counts by type and category using RLS.
+- [`src/lib/edgeFunctions.js`](./src/lib/edgeFunctions.js): Frontend helper (`fetchEdgeHealth`, `fetchMarketplaceStats`, `invokeEdgeFunction`) using `supabase.functions.invoke(...)`.
+
+To serve locally or deploy with the Supabase CLI:
+
+```bash
+# Serve Edge Functions locally
+npx supabase functions serve --env-file .env.local
+
+# Deploy functions to your Supabase project
+npx supabase functions deploy health --project-ref <your-project-ref>
+npx supabase functions deploy marketplace-stats --project-ref <your-project-ref>
+```
+
 ### Authorization verification checklist
 
 With Vite running, submit a disposable report through the app first. Then sign
