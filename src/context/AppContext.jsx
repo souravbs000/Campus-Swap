@@ -427,6 +427,37 @@ export function AppProvider({ children }) {
     if (!authLoading) refreshData(user);
   }, [authLoading, user?.id, user?.emailVerified, refreshData]);
 
+  useEffect(() => {
+    if (!supabase || authLoading || !user?.id || !user.emailVerified) return undefined;
+
+    let refreshTimer = null;
+    const queueRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshData(user);
+      }, 100);
+    };
+
+    const channel = supabase
+      .channel(`campus-chat-${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'messages' },
+        queueRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'conversations' },
+        queueRefresh
+      )
+      .subscribe();
+
+    return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      supabase.removeChannel(channel);
+    };
+  }, [authLoading, user?.id, user?.emailVerified, refreshData]);
+
   const authModalInit = { open: false, mode: 'login', afterLogin: null };
   const [authModal, setAuthModal] = useState(authModalInit);
   const [postModal, setPostModal] = useState({ open: false, type: 'sell', title: '', editItem: null });
