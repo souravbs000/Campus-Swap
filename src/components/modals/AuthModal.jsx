@@ -2,6 +2,36 @@ import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { hasPasswordVariety } from '../../utils/helpers';
 
+function GoogleMark() {
+  return (
+    <svg className="google-mark" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 38.05 46.98 31.9 46.98 24.55Z" />
+      <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1 0-9.18l-7.98-6.19a23.95 23.95 0 0 0 0 21.56l7.98-6.19Z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.15 1.45-4.91 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" />
+    </svg>
+  );
+}
+
+function TermsConsent({ checked, onChange, onOpenTerms }) {
+  return (
+    <>
+      <label className="terms-consent">
+        <input
+          type="checkbox"
+          required
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        I agree to the Terms &amp; Conditions.
+      </label>
+      <button type="button" className="link-btn" onClick={onOpenTerms}>
+        Read Terms &amp; Conditions
+      </button>
+    </>
+  );
+}
+
 export default function AuthModal({ onOpenTerms }) {
   const {
     authModal,
@@ -15,7 +45,7 @@ export default function AuthModal({ onOpenTerms }) {
   } = useApp();
 
   const [mode, setMode] = useState(authModal.mode || 'login');
-  const [providerSelected, setProviderSelected] = useState(false);
+  const [provider, setProvider] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -28,21 +58,29 @@ export default function AuthModal({ onOpenTerms }) {
   useEffect(() => {
     if (authModal.open) {
       setMode(authModal.mode || 'login');
-      setProviderSelected(false);
+      setProvider(null);
       setError('');
       setNote('');
+      setBusy(false);
       setAcceptedTerms(false);
     }
   }, [authModal.open, authModal.mode]);
 
   if (!authModal.open) return null;
 
-  const handleClose = () => setAuthModal({ open: false, mode: 'login', afterLogin: null });
+  const handleClose = () => {
+    setBusy(false);
+    setAuthModal({ open: false, mode: 'login', afterLogin: null });
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
     setNote('');
+    if (mode === 'signup' && !acceptedTerms) {
+      setError('Please agree to the Terms & Conditions to continue.');
+      return;
+    }
     setBusy(true);
     try {
       if (mode === 'signup') {
@@ -82,7 +120,12 @@ export default function AuthModal({ onOpenTerms }) {
     }
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (event) => {
+    event.preventDefault();
+    if (!acceptedTerms) {
+      setError('Please agree to the Terms & Conditions to continue.');
+      return;
+    }
     setError('');
     setBusy(true);
     try {
@@ -94,7 +137,7 @@ export default function AuthModal({ onOpenTerms }) {
   };
 
   const titles = {
-    login: 'Log in',
+    login: provider === 'google-terms' ? 'Terms & Conditions' : 'Log in',
     signup: 'Create your account',
     forgot: 'Reset your password',
     reset: 'Choose a new password'
@@ -105,7 +148,8 @@ export default function AuthModal({ onOpenTerms }) {
     forgot: 'Send reset link',
     reset: 'Save new password'
   };
-  const isChoosingProvider = mode === 'login' && !providerSelected;
+  const isChoosingProvider = mode === 'login' && provider === null;
+  const isGoogleTermsStep = mode === 'login' && provider === 'google-terms';
 
   return (
     <div className="modal-overlay" onClick={handleClose}>
@@ -116,15 +160,15 @@ export default function AuthModal({ onOpenTerms }) {
             <button
               type="button"
               className="auth-provider google-provider"
-              onClick={handleGoogleSignIn}
+              onClick={() => {
+                setProvider('google-terms');
+                setAcceptedTerms(false);
+                setError('');
+                setNote('');
+              }}
               disabled={busy}
             >
-              <svg className="google-mark" viewBox="0 0 48 48" aria-hidden="true">
-                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" />
-                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 38.05 46.98 31.9 46.98 24.55Z" />
-                <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1 0-9.18l-7.98-6.19a23.95 23.95 0 0 0 0 21.56l7.98-6.19Z" />
-                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.15 1.45-4.91 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" />
-              </svg>
+              <GoogleMark />
               Continue with Google
             </button>
             {error && <p className="err" role="alert">{error}</p>}
@@ -133,7 +177,7 @@ export default function AuthModal({ onOpenTerms }) {
               type="button"
               className="auth-provider email-provider"
               onClick={() => {
-                setProviderSelected(true);
+                setProvider('email');
                 setError('');
               }}
             >
@@ -146,14 +190,52 @@ export default function AuthModal({ onOpenTerms }) {
               <button type="button" className="btn btn-ghost" onClick={handleClose}>Cancel</button>
             </div>
           </div>
+        ) : isGoogleTermsStep ? (
+          <form onSubmit={handleGoogleSignIn}>
+            <button
+              type="button"
+              className="link-btn auth-back"
+              onClick={() => {
+                setProvider(null);
+                setAcceptedTerms(false);
+                setError('');
+                setNote('');
+              }}
+            >
+              ← Back to sign-in options
+            </button>
+            <p className="note">
+              Please review and agree to the Campus Swap Terms &amp; Conditions before continuing with Google.
+            </p>
+            <TermsConsent
+              checked={acceptedTerms}
+              onChange={(checked) => {
+                setAcceptedTerms(checked);
+                if (checked) setError('');
+              }}
+              onOpenTerms={onOpenTerms}
+            />
+            {error && <p className="err" role="alert">{error}</p>}
+            <button
+              type="submit"
+              className="auth-provider google-provider"
+              disabled={busy}
+            >
+              <GoogleMark />
+              {busy ? 'Please wait…' : 'Agree & Continue with Google'}
+            </button>
+            <div className="actions">
+              <button type="button" className="btn btn-ghost" onClick={handleClose}>Cancel</button>
+            </div>
+          </form>
         ) : (
           <form onSubmit={handleSubmit}>
-            {mode === 'login' && providerSelected && (
+            {mode === 'login' && provider === 'email' && (
               <button
                 type="button"
                 className="link-btn auth-back"
                 onClick={() => {
-                  setProviderSelected(false);
+                  setProvider(null);
                   setError('');
                   setNote('');
                 }}
@@ -212,20 +294,11 @@ export default function AuthModal({ onOpenTerms }) {
               </p>
             )}
             {mode === 'signup' && (
-              <>
-                <label className="terms-consent">
-                  <input
-                    type="checkbox"
-                    required
-                    checked={acceptedTerms}
-                    onChange={(event) => setAcceptedTerms(event.target.checked)}
-                  />
-                  I agree to the Terms &amp; Conditions.
-                </label>
-                <button type="button" className="link-btn" onClick={onOpenTerms}>
-                  Read Terms &amp; Conditions
-                </button>
-              </>
+              <TermsConsent
+                checked={acceptedTerms}
+                onChange={setAcceptedTerms}
+                onOpenTerms={onOpenTerms}
+              />
             )}
             {mode === 'login' && (
               <button
@@ -234,6 +307,7 @@ export default function AuthModal({ onOpenTerms }) {
                 style={{ alignSelf: 'flex-start' }}
                 onClick={() => {
                   setMode('forgot');
+                  setBusy(false);
                   setError('');
                   setNote('');
                 }}
@@ -260,12 +334,16 @@ export default function AuthModal({ onOpenTerms }) {
             </div>
             <div style={{ marginTop: '0.5rem', textAlign: 'center' }}>
               {mode === 'signup' ? (
-                <button type="button" className="link-btn" onClick={() => setMode('login')}>
+                <button type="button" className="link-btn" onClick={() => {
+                  setMode('login');
+                  setBusy(false);
+                }}>
                   Already have an account? Log in
                 </button>
               ) : mode === 'login' ? (
                 <button type="button" className="link-btn" onClick={() => {
                   setMode('signup');
+                  setBusy(false);
                   setError('');
                   setNote('');
                   setAcceptedTerms(false);
@@ -273,7 +351,10 @@ export default function AuthModal({ onOpenTerms }) {
                   New here? Create an account
                 </button>
               ) : (
-                <button type="button" className="link-btn" onClick={() => setMode('login')}>
+                <button type="button" className="link-btn" onClick={() => {
+                  setMode('login');
+                  setBusy(false);
+                }}>
                   Back to log in
                 </button>
               )}
