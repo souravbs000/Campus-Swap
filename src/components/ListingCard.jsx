@@ -25,10 +25,12 @@ export default function ListingCard({ listing, isSaved }) {
     setRateModal,
     setReportModal,
     claimDonate,
+    leaveDonationQueue,
     openChatFor
   } = useApp();
 
   const isOwner = user && listing.owner === user.email;
+  const isAdmin = user?.role === 'admin';
   const isDone = listing.status === 'done';
   const busy = isHeld(listing);
   const photos = photosOf(listing);
@@ -57,8 +59,12 @@ export default function ListingCard({ listing, isSaved }) {
   const canMessage =
     !isDone && !(busy && listing.reservedFor !== user?.email && listing.owner !== user?.email);
 
-  const isInQueue =
-    listing.type === 'donate' && (listing.claims || []).some((c) => user && c.u === user.email);
+  const myClaim =
+    listing.type === 'donate' && user
+      ? (listing.claims || []).find((claim) => claim.u === user.email)
+      : null;
+  const isInQueue = Boolean(myClaim);
+  const canLeaveQueue = isInQueue && !myClaim.picked && !isDone && !isOwner;
 
   const detailsLine = [
     displayValue(listing.category),
@@ -191,6 +197,26 @@ export default function ListingCard({ listing, isSaved }) {
           <span className="mine">
             {isDone ? 'No longer available' : 'Held for someone else'}
           </span>
+        )}
+
+        {isAdmin && !isOwner && (
+          <button
+            type="button"
+            className="btn btn-danger sm"
+            onClick={() => deleteListing(listing)}
+          >
+            Delete posting
+          </button>
+        )}
+
+        {canLeaveQueue && (
+          <button
+            type="button"
+            className="btn btn-ghost sm"
+            onClick={() => leaveDonationQueue(listing)}
+          >
+            Leave queue
+          </button>
         )}
 
         {canRate() && (

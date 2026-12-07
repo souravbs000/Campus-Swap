@@ -26,6 +26,7 @@ export default function ListingDetailModal() {
     requireLogin,
     toggleSave,
     setPostModal,
+    deleteListing,
     setDoneModal,
     setHoldModal,
     setRateModal,
@@ -33,6 +34,7 @@ export default function ListingDetailModal() {
     setReportModal,
     clearHold,
     claimDonate,
+    leaveDonationQueue,
     pickClaim,
     openChatFor
   } = useApp();
@@ -50,6 +52,7 @@ export default function ListingDetailModal() {
   };
 
   const isOwner = user && listing.owner === user.email;
+  const isAdmin = user?.role === 'admin';
   const isDone = listing.status === 'done';
   const busy = isHeld(listing);
   const photos = photosOf(listing);
@@ -95,9 +98,12 @@ export default function ListingDetailModal() {
   const canMessage =
     !isDone && !(busy && listing.reservedFor !== user?.email && listing.owner !== user?.email);
 
-  const isInQueue =
-    listing.type === 'donate' &&
-    (listing.claims || []).some((c) => user && c.u === user.email);
+  const myClaim =
+    listing.type === 'donate' && user
+      ? (listing.claims || []).find((claim) => claim.u === user.email)
+      : null;
+  const isInQueue = Boolean(myClaim);
+  const canLeaveQueue = isInQueue && !myClaim.picked && !isDone && !isOwner;
 
   // Facts
   const createdAt = new Date(listing.t);
@@ -336,6 +342,16 @@ export default function ListingDetailModal() {
               </span>
             )}
 
+            {canLeaveQueue && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => leaveDonationQueue(listing)}
+              >
+                Leave queue
+              </button>
+            )}
+
             {canRate() && (
               <button
                 type="button"
@@ -346,6 +362,16 @@ export default function ListingDetailModal() {
                 }}
               >
                 Leave a rating
+              </button>
+            )}
+
+            {isAdmin && !isOwner && (
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => deleteListing(listing)}
+              >
+                Delete posting
               </button>
             )}
 

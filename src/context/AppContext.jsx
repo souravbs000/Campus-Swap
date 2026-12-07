@@ -23,6 +23,7 @@ const toListing = (row, profiles) => {
   const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
   return {
     id: row.id,
+    ownerId: row.owner_id,
     owner: profileById.get(row.owner_id)?.email || '',
     type: row.type,
     title: row.title,
@@ -118,7 +119,6 @@ export function AppProvider({ children }) {
     if (!authUser?.emailVerified) {
       setProfiles([]);
       profileRef.current = [];
-      setListings([]);
       setConvos([]);
       setRatings([]);
       setBlocks([]);
@@ -127,7 +127,29 @@ export function AppProvider({ children }) {
       setNotifs([]);
       setGroups([]);
       setGroupInvites([]);
-      setDataLoading(false);
+      setDataLoading(true);
+      setAppError('');
+      try {
+        const { data, error } = await supabase
+          .from('listings')
+          .select('id,owner_id,type,title,description,category,price,want,condition,place,course,bundle,photos,status,created_at')
+          .order('created_at', { ascending: true });
+        if (error) throw error;
+        if (dataOwnerRef.current !== (authUser?.id || null)) return;
+        setListings(
+          (data || []).map((row) => ({
+            ...toListing(row, []),
+            claims: []
+          }))
+        );
+      } catch (error) {
+        if (dataOwnerRef.current === (authUser?.id || null)) {
+          setAppError(`Couldn't load listings: ${error.message}`);
+          setListings([]);
+        }
+      } finally {
+        if (dataOwnerRef.current === (authUser?.id || null)) setDataLoading(false);
+      }
       return;
     }
 
@@ -212,7 +234,11 @@ export function AppProvider({ children }) {
       if (currentProfile) {
         setUser((current) =>
           current?.id === authUser.id
-            ? { ...current, name: currentProfile.full_name || current.name }
+            ? {
+                ...current,
+                name: currentProfile.full_name || current.name,
+                role: currentProfile.role
+              }
             : current
         );
       }
@@ -578,8 +604,8 @@ export function AppProvider({ children }) {
   );
 
   const notify = useCallback(
-    async (toEmail, text, listingId) => {
-      if (!supabase || !user?.emailVerified || !toEmail || toEmail === user.email) return;
+    async (toEmail, text, listingId, sender = user) => {
+      if (!supabase || !sender?.emailVerified || !toEmail || toEmail === sender.email) return;
       const recipient = profileRef.current.find((profile) => profile.email === toEmail);
       if (!recipient) {
         toast("Couldn't find the alert recipient.");
@@ -587,7 +613,7 @@ export function AppProvider({ children }) {
       }
       try {
         const { error } = await supabase.from('user_notifications').insert({
-          sender_id: user.id,
+          sender_id: sender.id,
           recipient_id: recipient.id,
           listing_id: listingId || null,
           text
@@ -694,7 +720,7 @@ export function AppProvider({ children }) {
         return;
       }
       if (!data?.length) {
-        toast('You can only delete your own listings.');
+        toast("You don't have permission to delete this listing.");
         return;
       }
       setListings((current) => current.filter((item) => item.id !== listing.id));
@@ -795,27 +821,94 @@ export function AppProvider({ children }) {
   const claimDonate = useCallback(
     (listing) => {
       requireLogin(async () => {
-        const claims = listing.claims || [];
-        if (claims.some((claim) => claim.u === user.email)) {
+        if (!supabase) {
+          toast('Chat service is unavailable.');
+          return;
+        }
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError || !authData.user?.email_confirmed_at) {
+          toast(authError ? `Couldn't verify your login: ${authError.message}` : 'Verify your email before claiming an item.');
+          return;
+        }
+        const currentUser = {
+          id: authData.user.id,
+          email: authData.user.email || '',
+          emailVerified: true
+        };
+        if (!profileRef.current.some((profile) => profile.id === currentUser.id)) {
+          dataOwnerRef.current = currentUser.id;
+          await refreshData(currentUser);
+        }
+
+        const { data: listingRow, error: listingError } = await supabase
+          .from('listings')
+          .select('*')
+          .eq('id', listing.id)
+          .maybeSingle();
+        if (listingError) {
+          toast(`Couldn't load listing: ${listingError.message}`);
+          return;
+        }
+        if (!listingRow || listingRow.type !== 'donate' || listingRow.status === 'done') {
+          toast('This item is no longer available');
+          return;
+        }
+        const currentListing = toListing(listingRow, profileRef.current);
+        const { data: existingClaim, error: claimCheckError } = await supabase
+          .from('donation_claims')
+          .select('claimant_id')
+          .eq('listing_id', listing.id)
+          .eq('claimant_id', currentUser.id)
+          .maybeSingle();
+        if (claimCheckError) {
+          toast(`Couldn't check the donation queue: ${claimCheckError.message}`);
+          return;
+        }
+        if (existingClaim) {
           toast("You're already in the queue");
-          openChatForRef.current?.(listing);
+          openChatForRef.current?.(currentListing);
           return;
         }
         const { error } = await supabase.from('donation_claims').insert({
           listing_id: listing.id,
-          claimant_id: user.id
+          claimant_id: currentUser.id
         });
         if (error) {
           toast(`Couldn't join the donation queue: ${error.message}`);
           return;
         }
-        await refreshData(user);
-        notify(listing.owner, nameOf(user.email) + ' claimed “' + listing.title + '”. Pick someone from the donation queue.', listing.id);
+        await refreshData(currentUser);
+        const owner = profileRef.current.find((profile) => profile.id === currentListing.ownerId);
+        if (owner) {
+          notify(
+            owner.email,
+            nameOf(currentUser.email) + ' claimed “' + currentListing.title + '”. Pick someone from the donation queue.',
+            listing.id,
+            currentUser
+          );
+        }
         toast("You're in the donation queue");
-        openChatForRef.current?.(listing);
+        openChatForRef.current?.(currentListing);
       });
     },
-    [user, requireLogin, toast, refreshData, notify, nameOf]
+    [requireLogin, toast, refreshData, notify, nameOf]
+  );
+
+  const leaveDonationQueue = useCallback(
+    async (listing) => {
+      const { error } = await supabase
+        .from('donation_claims')
+        .delete()
+        .eq('listing_id', listing.id)
+        .eq('claimant_id', user.id);
+      if (error) {
+        toast(`Couldn't leave the donation queue: ${error.message}`);
+        return;
+      }
+      await refreshData(user);
+      toast('You left the donation queue');
+    },
+    [user, toast, refreshData]
   );
 
   const pickClaim = useCallback(
@@ -1150,31 +1243,115 @@ export function AppProvider({ children }) {
     [user, toast]
   );
 
+  const deleteChatMessages = useCallback(
+    async (conversationId, messages, choice) => {
+      if (!supabase || !user?.id) {
+        toast(!user?.id ? 'Sign in to delete chat messages.' : 'Chat service is unavailable.');
+        return false;
+      }
+
+      const profileByEmail = new Map(profileRef.current.map((profile) => [profile.email, profile]));
+      for (const message of messages) {
+        const changes =
+          choice === 'all'
+            ? { text: '', deleted_for_everyone: true }
+            : {
+                deleted_for: [
+                  ...new Set(
+                    [...(message.delFor || []), user.email]
+                      .map((email) => profileByEmail.get(email)?.id)
+                      .filter(Boolean)
+                  )
+                ]
+              };
+
+        let query = supabase
+          .from('messages')
+          .update(changes)
+          .eq('id', message.id)
+          .eq('conversation_id', conversationId);
+        if (choice === 'all') query = query.eq('sender_id', user.id);
+
+        const { data, error } = await query.select('id');
+        if (error || !data?.length) {
+          await refreshData(user);
+          toast(
+            error
+              ? `Couldn't delete message: ${error.message}`
+              : "Couldn't delete message. It may no longer be available."
+          );
+          return false;
+        }
+      }
+
+      await refreshData(user);
+      toast(choice === 'all' ? 'Deleted for everyone' : 'Deleted for you');
+      return true;
+    },
+    [user, toast, refreshData]
+  );
+
   const openChatFor = useCallback(
     async (listing) => {
       requireLogin(async () => {
-        const currentListing = listings.find((item) => item.id === listing.id);
-        if (!currentListing || currentListing.status === 'done') {
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError || !authData.user?.email_confirmed_at) {
+          toast(authError ? `Couldn't verify your login: ${authError.message}` : 'Verify your email before contacting an owner.');
+          return;
+        }
+        const currentUser = {
+          id: authData.user.id,
+          email: authData.user.email || '',
+          emailVerified: true
+        };
+        if (!profileRef.current.some((profile) => profile.id === currentUser.id)) {
+          dataOwnerRef.current = currentUser.id;
+          await refreshData(currentUser);
+        }
+
+        const { data: listingRow, error: listingError } = await supabase
+          .from('listings')
+          .select('*')
+          .eq('id', listing.id)
+          .maybeSingle();
+        if (listingError) {
+          toast(`Couldn't load listing: ${listingError.message}`);
+          return;
+        }
+        if (!listingRow || listingRow.status === 'done') {
           toast('This item is no longer available');
           return;
         }
-        if (blocks.some((block) => (block.by === user.email && block.to === currentListing.owner) || (block.by === currentListing.owner && block.to === user.email))) {
+        const currentListing = toListing(listingRow, profileRef.current);
+        const owner = profileRef.current.find(
+          (profile) => profile.id === currentListing.ownerId || profile.email === currentListing.owner
+        );
+        if (!owner || owner.id === currentUser.id) {
+          toast("You can't start a conversation with yourself.");
+          return;
+        }
+        const { data: ownBlock, error: blockError } = await supabase
+          .from('blocks')
+          .select('id')
+          .eq('blocker_id', currentUser.id)
+          .eq('blocked_id', owner.id)
+          .maybeSingle();
+        if (blockError) {
+          toast(`Couldn't check your block settings: ${blockError.message}`);
+          return;
+        }
+        if (ownBlock || blocks.some((block) => block.by === currentUser.email && block.to === owner.email)) {
           toast("You can't message this student");
           return;
         }
-        if (isHeld(currentListing) && currentListing.reservedFor !== user.email && currentListing.owner !== user.email) {
+        if (isHeld(currentListing) && currentListing.reservedFor !== currentUser.email) {
           toast('This item is held for another student');
-          return;
-        }
-        const owner = profileRef.current.find((profile) => profile.email === currentListing.owner);
-        if (!owner || owner.id === user.id) {
-          toast("You can't start a conversation with yourself.");
           return;
         }
         let conversation = convosRef.current.find(
           (item) =>
             item.listingId === currentListing.id &&
-            [item.buyer, item.seller].includes(user.email) &&
+            [item.buyer, item.seller].includes(currentUser.email) &&
             [item.buyer, item.seller].includes(owner.email)
         );
         if (!conversation) {
@@ -1182,7 +1359,7 @@ export function AppProvider({ children }) {
             .from('conversations')
             .insert({
               listing_id: currentListing.id,
-              participant1_id: user.id,
+              participant1_id: currentUser.id,
               participant2_id: owner.id
             })
             .select('*')
@@ -1196,7 +1373,7 @@ export function AppProvider({ children }) {
               id: data.id,
               listingId: currentListing.id,
               title: `${currentListing.type === 'request' ? 'Wanted: ' : ''}${currentListing.title}`,
-              buyer: user.email,
+              buyer: currentUser.email,
               seller: owner.email,
               messages: [],
               unread: {},
@@ -1210,7 +1387,7 @@ export function AppProvider({ children }) {
               .select('*')
               .eq('listing_id', currentListing.id)
               .or(
-                `and(participant1_id.eq.${user.id},participant2_id.eq.${owner.id}),and(participant1_id.eq.${owner.id},participant2_id.eq.${user.id})`
+                `and(participant1_id.eq.${currentUser.id},participant2_id.eq.${owner.id}),and(participant1_id.eq.${owner.id},participant2_id.eq.${currentUser.id})`
               )
               .maybeSingle();
             if (existingError) {
@@ -1237,7 +1414,7 @@ export function AppProvider({ children }) {
         }
         const visibleConversation = {
           ...conversation,
-          hidden: { ...(conversation.hidden || {}), [user.email]: false }
+          hidden: { ...(conversation.hidden || {}), [currentUser.email]: false }
         };
         const currentConvos = convosRef.current;
         setConvos([...currentConvos.filter((item) => item.id !== visibleConversation.id), visibleConversation]);
@@ -1245,7 +1422,7 @@ export function AppProvider({ children }) {
         setIsChatOpen(true);
       });
     },
-    [listings, blocks, user, requireLogin, toast, setConvos]
+    [blocks, requireLogin, toast, setConvos, refreshData]
   );
   openChatForRef.current = openChatFor;
 
@@ -1292,9 +1469,11 @@ export function AppProvider({ children }) {
       holdFor,
       clearHold,
       claimDonate,
+      leaveDonationQueue,
       pickClaim,
       convos,
       setConvos: persistConversations,
+      deleteChatMessages,
       ratings,
       blocks,
       setBlocks,
@@ -1376,9 +1555,11 @@ export function AppProvider({ children }) {
       holdFor,
       clearHold,
       claimDonate,
+      leaveDonationQueue,
       pickClaim,
       convos,
       persistConversations,
+      deleteChatMessages,
       ratings,
       blocks,
       saved,

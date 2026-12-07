@@ -18,6 +18,7 @@ export default function ChatDrawer() {
     users,
     convos,
     setConvos,
+    deleteChatMessages,
     listings,
     blocks,
     holdFor,
@@ -301,28 +302,13 @@ export default function ChatDrawer() {
     setDeleteConfirmModal({
       count: chosen.length,
       canAll,
-      onConfirm: (choice) => {
+      onConfirm: async (choice) => {
         if (!choice) return;
-        const updated = convos.map((c) => {
-          if (c.id === activeConvo.id) {
-            const nextMsgs = c.messages.map((m) => {
-              if (selectedIds.has(mid(m))) {
-                if (choice === 'all') {
-                  return { ...m, deleted: true, text: '' };
-                } else {
-                  return { ...m, delFor: (m.delFor || []).concat(user.email) };
-                }
-              }
-              return m;
-            });
-            return { ...c, messages: nextMsgs };
-          }
-          return c;
-        });
-        setConvos(updated);
-        setSelecting(false);
-        setSelectedIds(new Set());
-        toast(choice === 'all' ? 'Deleted for everyone' : 'Deleted for you');
+        const deleted = await deleteChatMessages(activeConvo.id, chosen, choice);
+        if (deleted) {
+          setSelecting(false);
+          setSelectedIds(new Set());
+        }
       }
     });
   };
