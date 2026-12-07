@@ -739,15 +739,11 @@ footer {
   inset: 0;
   background: rgba(1, 4, 10, 0.78);
   backdrop-filter: blur(4px);
-  z-index: 100;
+  z-index: 130;
   display: grid;
   place-items: center;
   padding: 1rem;
   overflow: auto;
-}
-
-.modal-overlay.chat-modal-overlay {
-  z-index: 130;
 }
 
 .modal-content {

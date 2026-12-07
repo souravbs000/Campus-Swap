@@ -827,7 +827,7 @@ export default function ChatDrawer() {
 
       {/* Delete Messages Modal */}
       {deleteConfirmModal && (
-        <div className="modal-overlay chat-modal-overlay">
+        <div className="modal-overlay">
           <div className="modal-content">
             <h2>Delete {deleteConfirmModal.count === 1 ? 'message' : `${deleteConfirmModal.count} messages`}?</h2>
             <p className="desc" style={{ marginBottom: '1rem' }}>
