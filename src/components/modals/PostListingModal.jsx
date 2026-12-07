@@ -105,7 +105,7 @@ export default function PostListingModal() {
       toast('Choose a category before publishing');
       return;
     }
-    if (!photos.length) {
+    if (type !== 'request' && !photos.length) {
       toast('Add at least one photo before publishing');
       return;
     }
@@ -120,8 +120,8 @@ export default function PostListingModal() {
       category,
       type,
       price: priced ? Number(price || 0) : 0,
-      photos: [...photos],
-      photo: photos[0] || '',
+      photos: type === 'request' ? [] : [...photos],
+      photo: type === 'request' ? '' : (photos[0] || ''),
       cond: type === 'request' ? '' : cond,
       place,
       course: course.trim(),
@@ -273,34 +273,36 @@ export default function PostListingModal() {
             </label>
           )}
 
-          <div className="photos">
-            <label>
-              Photos (required; up to 4, first is cover)
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={handlePhotoUpload}
-              />
-            </label>
-            {photos.length > 0 && (
-              <div className="thumbs">
-                {photos.map((p, i) => (
-                  <div key={i} className="thumb">
-                    <img src={p} alt={`Photo ${i + 1}`} />
-                    {i === 0 && <span className="cover-tag">Cover</span>}
-                    <button
-                      type="button"
-                      aria-label={`Remove photo ${i + 1}`}
-                      onClick={() => handleRemovePhoto(i)}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          {type !== 'request' && (
+            <div className="photos">
+              <label>
+                Photos (required; up to 4, first is cover)
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handlePhotoUpload}
+                />
+              </label>
+              {photos.length > 0 && (
+                <div className="thumbs">
+                  {photos.map((p, i) => (
+                    <div key={i} className="thumb">
+                      <img src={p} alt={`Photo ${i + 1}`} />
+                      {i === 0 && <span className="cover-tag">Cover</span>}
+                      <button
+                        type="button"
+                        aria-label={`Remove photo ${i + 1}`}
+                        onClick={() => handleRemovePhoto(i)}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <label>
             Description
