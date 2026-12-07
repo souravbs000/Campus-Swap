@@ -100,9 +100,10 @@ export default function ListingDetailModal() {
     (listing.claims || []).some((c) => user && c.u === user.email);
 
   // Facts
-  const postedDate = !isNaN(parseInt(listing.id, 36))
-    ? new Date(parseInt(listing.id, 36)).toLocaleDateString()
-    : new Date().toLocaleDateString();
+  const createdAt = new Date(listing.t);
+  const postedDate = Number.isFinite(createdAt.getTime())
+    ? createdAt.toLocaleDateString()
+    : '';
 
   const facts = [
     ['Category', displayValue(listing.category)],
