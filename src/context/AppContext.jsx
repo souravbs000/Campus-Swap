@@ -1332,7 +1332,7 @@ export function AppProvider({ children }) {
         }
         const { data: ownBlock, error: blockError } = await supabase
           .from('blocks')
-          .select('id')
+          .select('blocker_id')
           .eq('blocker_id', currentUser.id)
           .eq('blocked_id', owner.id)
           .maybeSingle();
