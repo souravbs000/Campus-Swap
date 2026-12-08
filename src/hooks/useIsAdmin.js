@@ -36,10 +36,7 @@ export default function useIsAdmin() {
 
     setStatus({ isAdmin: false, loading: true, error: '' });
     supabase
-      .from('profiles')
-      .select('role,email')
-      .eq('id', user.id)
-      .maybeSingle()
+      .rpc('get_my_role')
       .then(({ data, error }) => {
         if (!active) return;
         if (error) {
@@ -47,9 +44,7 @@ export default function useIsAdmin() {
           return;
         }
         setStatus({
-          isAdmin:
-            data?.role === 'admin' &&
-            data.email.trim().toLowerCase() === user.email.trim().toLowerCase(),
+          isAdmin: data === 'admin',
           loading: false,
           error: ''
         });

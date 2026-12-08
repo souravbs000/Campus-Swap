@@ -156,8 +156,9 @@ export function AppProvider({ children }) {
     setDataLoading(true);
     setAppError('');
     try {
-      const [profileResult, listingResult, ratingResult, blockResult, claimResult] = await Promise.all([
-        supabase.from('profiles').select('id,email,full_name,role'),
+      const [profileResult, roleResult, listingResult, ratingResult, blockResult, claimResult] = await Promise.all([
+        supabase.from('profiles').select('id,email,full_name'),
+        supabase.rpc('get_my_role'),
         supabase.from('listings').select('*').order('created_at', { ascending: true }),
         supabase.from('ratings').select('*').order('created_at', { ascending: true }),
         supabase.from('blocks').select('*'),
@@ -182,6 +183,7 @@ export function AppProvider({ children }) {
       ]);
       const initialError =
         profileResult.error ||
+        roleResult.error ||
         listingResult.error ||
         ratingResult.error ||
         blockResult.error ||
@@ -192,6 +194,9 @@ export function AppProvider({ children }) {
         groupMembershipResult.error ||
         groupInviteResult.error;
       if (initialError) throw initialError;
+      if (roleResult.data !== 'user' && roleResult.data !== 'admin') {
+        throw new Error('Could not load your account role.');
+      }
 
       const profileRows = profileResult.data || [];
       const groupMemberships = groupMembershipResult.data || [];
@@ -226,8 +231,7 @@ export function AppProvider({ children }) {
         profileRows.map((profile) => ({
           id: profile.id,
           email: profile.email,
-          name: profile.full_name,
-          role: profile.role
+          name: profile.full_name
         }))
       );
       const currentProfile = profileById.get(authUser.id);
@@ -237,7 +241,7 @@ export function AppProvider({ children }) {
             ? {
                 ...current,
                 name: currentProfile.full_name || current.name,
-                role: currentProfile.role
+                role: roleResult.data
               }
             : current
         );
