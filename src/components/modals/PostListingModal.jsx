@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { CATEGORIES, CONDS, PLACES, RULES } from '../../constants';
 import { resizeImage, bannedHit, photosOf } from '../../utils/helpers';
+import { checkListingSafety, fetchPriceSuggestion } from '../../lib/edgeFunctions';
 
 export default function PostListingModal() {
   const { postModal, setPostModal, saveListingItem, toast } = useApp();
@@ -21,6 +22,29 @@ export default function PostListingModal() {
   const [bundle, setBundle] = useState(false);
   const [photos, setPhotos] = useState([]);
   const [banWarn, setBanWarn] = useState('');
+  const [priceSuggestion, setPriceSuggestion] = useState(null);
+  const [priceSuggestionError, setPriceSuggestionError] = useState('');
+  const [loadingPriceSuggestion, setLoadingPriceSuggestion] = useState(false);
+  const [safetyReview, setSafetyReview] = useState(null);
+  const [safetyError, setSafetyError] = useState(null);
+  const [processingListing, setProcessingListing] = useState(false);
+  const [checkingSafety, setCheckingSafety] = useState(false);
+
+  const safetyReviewKey = JSON.stringify([
+    type,
+    title.trim(),
+    category,
+    desc.trim(),
+    want.trim()
+  ]);
+  const matchingPriceSuggestion =
+    priceSuggestion?.key === JSON.stringify([category, cond])
+      ? priceSuggestion.data
+      : null;
+  const matchingSafetyReview =
+    safetyReview?.key === safetyReviewKey ? safetyReview.data : null;
+  const matchingSafetyError =
+    safetyError?.key === safetyReviewKey ? safetyError.message : '';
 
   useEffect(() => {
     if (editItem) {
@@ -49,11 +73,16 @@ export default function PostListingModal() {
       setPhotos([]);
     }
     setBanWarn('');
+    setPriceSuggestion(null);
+    setPriceSuggestionError('');
+    setSafetyReview(null);
+    setSafetyError(null);
   }, [editItem, postModal.type, postModal.category, postModal.title, postModal.open]);
 
   if (!postModal.open) return null;
 
   const handleClose = () => {
+    if (processingListing) return;
     setPostModal({ open: false, type: 'sell', title: '', editItem: null });
   };
 
@@ -94,9 +123,7 @@ export default function PostListingModal() {
     setPhotos(photos.filter((_, i) => i !== idx));
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
+  const submitListing = async (skipSafetyCheck = false) => {
     if (!title.trim()) {
       toast('Enter a title before publishing');
       return;
@@ -114,12 +141,11 @@ export default function PostListingModal() {
       return;
     }
 
-    const priced = type === 'sell' || type === 'request';
     const listingData = {
       title: title.trim(),
       category,
       type,
-      price: priced ? Number(price || 0) : 0,
+      price: type === 'sell' || type === 'request' ? Number(price || 0) : 0,
       photos: type === 'request' ? [] : [...photos],
       photo: type === 'request' ? '' : (photos[0] || ''),
       cond: type === 'request' ? '' : cond,
@@ -130,7 +156,51 @@ export default function PostListingModal() {
       desc: desc.trim()
     };
 
-    saveListingItem(listingData, isEditing ? editItem.id : null);
+    if (processingListing || checkingSafety) return;
+    setProcessingListing(true);
+    setSafetyError(null);
+    try {
+      if (!skipSafetyCheck && !matchingSafetyReview) {
+        setCheckingSafety(true);
+        const result = await checkListingSafety({
+          title: listingData.title,
+          category: listingData.category,
+          description: listingData.desc,
+          want: listingData.want
+        });
+        setSafetyReview({ key: safetyReviewKey, data: result });
+        if (result.flagged) return;
+      }
+
+      await saveListingItem(listingData, isEditing ? editItem.id : null);
+    } catch (error) {
+      setSafetyError({
+        key: safetyReviewKey,
+        message: error.message || 'Safety review could not be completed.'
+      });
+    } finally {
+      setCheckingSafety(false);
+      setProcessingListing(false);
+    }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    submitListing();
+  };
+
+  const handlePriceSuggestion = async () => {
+    if (!category || loadingPriceSuggestion) return;
+    setLoadingPriceSuggestion(true);
+    setPriceSuggestionError('');
+    try {
+      const result = await fetchPriceSuggestion({ category, condition: cond });
+      setPriceSuggestion({ key: JSON.stringify([category, cond]), data: result.suggestion });
+    } catch (error) {
+      setPriceSuggestionError(error.message || 'Price suggestion could not be loaded.');
+    } finally {
+      setLoadingPriceSuggestion(false);
+    }
   };
 
   const isPriced = type === 'sell' || type === 'request';
@@ -141,6 +211,7 @@ export default function PostListingModal() {
         <h2>{isEditing ? 'Edit listing' : 'Post to Campus Swap'}</h2>
 
         <form onSubmit={handleSubmit}>
+          <fieldset className="post-fields" disabled={processingListing}>
           <div className="seg" role="radiogroup" aria-label="Listing type">
             {[
               { id: 'sell', label: 'Sell' },
@@ -245,7 +316,7 @@ export default function PostListingModal() {
           </label>
 
           {isPriced && (
-            <label>
+            <label className="post-price-field">
               <span>{type === 'request' ? 'Budget (₹, required)' : 'Price (₹, required)'}</span>
               <input
                 type="number"
@@ -255,7 +326,46 @@ export default function PostListingModal() {
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
               />
+              {type === 'sell' && (
+                <button
+                  type="button"
+                  className="btn btn-ghost sm"
+                  onClick={handlePriceSuggestion}
+                  disabled={!category || loadingPriceSuggestion}
+                >
+                  {loadingPriceSuggestion ? 'Checking similar listings…' : 'Suggest a price'}
+                </button>
+              )}
             </label>
+          )}
+
+          {type === 'sell' && matchingPriceSuggestion && (
+            <p className="note" role="status">
+              Similar active listings ({matchingPriceSuggestion.basis}): ₹{matchingPriceSuggestion.low}–₹{matchingPriceSuggestion.high}.
+              {' '}Median ₹{matchingPriceSuggestion.price} from {matchingPriceSuggestion.comparableCount} comparable
+              {matchingPriceSuggestion.comparableCount === 1 ? ' listing.' : ' listings.'}
+              {' '}
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setPrice(String(matchingPriceSuggestion.price))}
+              >
+                Use median
+              </button>
+              <span> Asking prices are not confirmed sale prices.</span>
+            </p>
+          )}
+          {type === 'sell' &&
+            matchingPriceSuggestion === null &&
+            priceSuggestion?.key === JSON.stringify([category, cond]) && (
+              <p className="note" role="status">
+                {priceSuggestion.data
+                  ? `Similar active listings: ₹${priceSuggestion.data.low}–₹${priceSuggestion.data.high} (${priceSuggestion.data.comparableCount} comparable listings).`
+                  : 'Not enough comparable active listings to suggest a price yet.'}
+              </p>
+            )}
+          {type === 'sell' && priceSuggestionError && (
+            <p className="err" role="alert">{priceSuggestionError}</p>
           )}
 
           {type === 'swap' && (
@@ -320,21 +430,60 @@ export default function PostListingModal() {
           <p className="note policy">
             Not allowed: {RULES.map((r) => r.toLowerCase()).join('; ')}. Listings that break these rules are removed.
           </p>
+          <p className="note">
+            Before publishing, an AI safety review checks the title, category, description, and swap request for possible concerns.
+            These text fields are sent to Google Gemini; on its free tier, Google may use submissions to improve its products.
+            Do not include private information. The review is advisory and can make mistakes.
+          </p>
 
           {banWarn && (
             <p className="err" role="alert">
               {banWarn}
             </p>
           )}
+          {matchingSafetyReview?.flagged && (
+            <div className="note" role="alert">
+              <strong>Review before publishing:</strong>
+              <ul>
+                {matchingSafetyReview.reasons.map((reason, index) => (
+                  <li key={`${index}-${reason}`}>{reason}</li>
+                ))}
+              </ul>
+              <span>This is an automated warning, not a finding of wrongdoing. You can edit the listing or choose to continue.</span>
+            </div>
+          )}
+          {matchingSafetyError && (
+            <div className="err" role="alert">
+              <p>{matchingSafetyError}</p>
+              <p>The existing posting rules still apply. You may retry the review or explicitly continue without it.</p>
+              <button
+                type="button"
+                className="btn btn-ghost sm"
+                disabled={processingListing || checkingSafety}
+                onClick={() => submitListing(true)}
+              >
+                Publish without AI review
+              </button>
+            </div>
+          )}
 
           <div className="actions">
             <button type="button" className="btn btn-ghost" onClick={handleClose}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-dark">
-              {isEditing ? 'Save changes' : 'Publish listing'}
+            <button type="submit" className="btn btn-dark" disabled={processingListing || checkingSafety}>
+              {checkingSafety
+                ? 'Reviewing listing…'
+                : processingListing
+                  ? 'Publishing…'
+                  : matchingSafetyReview?.flagged
+                    ? 'Publish anyway'
+                    : isEditing
+                      ? 'Review & save changes'
+                      : 'Review & publish'}
             </button>
           </div>
+          </fieldset>
         </form>
       </div>
     </div>

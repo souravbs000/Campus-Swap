@@ -5,3 +5,9 @@ verify_jwt = false
 
 [functions.marketplace-stats]
 verify_jwt = false
+
+[functions.price-suggestion]
+verify_jwt = false
+
+[functions.safety-check]
+verify_jwt = false

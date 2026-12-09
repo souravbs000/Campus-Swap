@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient, type User } from 'npm:@supabase/supabase-js@2';
 
 const ALLOWED_EMAIL_DOMAINS = ['@bmsce.ac.in', '@gmail.com'] as const;
 

@@ -781,6 +781,16 @@ footer {
   gap: 0.9rem;
 }
 
+.modal-content form .post-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .modal-content label {
   display: flex;
   flex-direction: column;
@@ -1554,6 +1564,22 @@ footer {
   background: #30301E;
   color: #E8ECAB;
   font-size: 0.9rem;
+}
+
+.note ul {
+  margin: 0.45rem 0;
+  padding-left: 1.25rem;
+}
+
+.text-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--teal);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .err {

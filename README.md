@@ -89,18 +89,43 @@ TypeScript server-side endpoints live in `supabase/functions/` (Deno runtime):
 
 - [`supabase/functions/health/index.ts`](./supabase/functions/health/index.ts): Public health check endpoint.
 - [`supabase/functions/marketplace-stats/index.ts`](./supabase/functions/marketplace-stats/index.ts): Authenticated endpoint that validates the caller's campus account and returns active listing counts by type and category using RLS.
+- [`supabase/functions/price-suggestion/index.ts`](./supabase/functions/price-suggestion/index.ts): Builds a price range from comparable active sale listings visible to the verified user; no AI provider or API key is used for pricing.
+- [`supabase/functions/safety-check/index.ts`](./supabase/functions/safety-check/index.ts): Sends listing text to Gemini for an advisory safety review.
 - [`src/lib/edgeFunctions.js`](./src/lib/edgeFunctions.js): Frontend helper (`fetchEdgeHealth`, `fetchMarketplaceStats`, `invokeEdgeFunction`) using `supabase.functions.invoke(...)`.
 
 To serve locally or deploy with the Supabase CLI:
 
 ```bash
-# Serve Edge Functions locally
-npx supabase functions serve --env-file .env.local
+# Create the ignored .env.functions.local file with GEMINI_API_KEY=your-key, then serve
+npx supabase functions serve --env-file .env.functions.local
 
 # Deploy functions to your Supabase project
 npx supabase functions deploy health --project-ref <your-project-ref>
 npx supabase functions deploy marketplace-stats --project-ref <your-project-ref>
+npx supabase functions deploy price-suggestion --project-ref <your-project-ref>
+npx supabase functions deploy safety-check --project-ref <your-project-ref>
 ```
+
+Apply `supabase/migrations/20261209190000_listing_assistance_rate_limits.sql`
+in the Supabase SQL Editor before deploying the new functions. Create a Gemini
+API key in [Google AI Studio](https://aistudio.google.com/api-keys), then add it
+to your Supabase project's **Edge Functions → Secrets** as `GEMINI_API_KEY`.
+Never put this key in a `VITE_` variable or client-side code.
+The database limits each verified user to 20 price suggestions and 8 safety
+checks per hour; Google AI Studio also applies project-level free-tier limits.
+
+Price estimates use the median and 25th–75th percentile range of up to 500
+recent active sale listings in the same category, preferring the same condition
+when at least three listings match. They exclude the current user's own
+listings, require at least three comparisons, and are based on asking prices,
+not confirmed sale prices.
+
+The safety check analyzes only the title, category, description, and swap
+request. It does not send photos, account details, or chat messages. The check
+is advisory, may be wrong, and does not replace existing posting rules or
+human review. Google AI Studio's free tier has usage limits and may use
+submitted content to improve Google products; do not include private
+information in listing text.
 
 ### Authorization verification checklist
 

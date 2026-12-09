@@ -11,6 +11,18 @@ export async function invokeEdgeFunction(functionName, options = {}) {
 
   const { data, error } = await supabase.functions.invoke(functionName, options);
   if (error) {
+    if (error.context instanceof Response) {
+      const responseText = await error.context.clone().text();
+      let responseBody;
+      try {
+        responseBody = JSON.parse(responseText);
+      } catch {
+        throw error;
+      }
+      if (typeof responseBody?.error === 'string') {
+        throw new Error(responseBody.error);
+      }
+    }
     throw error;
   }
 
@@ -23,4 +35,16 @@ export function fetchEdgeHealth() {
 
 export function fetchMarketplaceStats() {
   return invokeEdgeFunction('marketplace-stats', { method: 'GET' });
+}
+
+export function fetchPriceSuggestion({ category, condition }) {
+  return invokeEdgeFunction('price-suggestion', {
+    body: { category, condition }
+  });
+}
+
+export function checkListingSafety({ title, category, description, want }) {
+  return invokeEdgeFunction('safety-check', {
+    body: { title, category, description, want }
+  });
 }
