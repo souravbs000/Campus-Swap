@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { CATEGORIES, CONDS, PLACES, RULES } from '../../constants';
 import { resizeImage, bannedHit, photosOf } from '../../utils/helpers';
-import { checkListingSafety, fetchPriceSuggestion } from '../../lib/edgeFunctions';
+import { fetchPriceSuggestion } from '../../lib/edgeFunctions';
 
 export default function PostListingModal() {
   const { postModal, setPostModal, saveListingItem, toast } = useApp();
@@ -25,26 +25,12 @@ export default function PostListingModal() {
   const [priceSuggestion, setPriceSuggestion] = useState(null);
   const [priceSuggestionError, setPriceSuggestionError] = useState('');
   const [loadingPriceSuggestion, setLoadingPriceSuggestion] = useState(false);
-  const [safetyReview, setSafetyReview] = useState(null);
-  const [safetyError, setSafetyError] = useState(null);
   const [processingListing, setProcessingListing] = useState(false);
-  const [checkingSafety, setCheckingSafety] = useState(false);
 
-  const safetyReviewKey = JSON.stringify([
-    type,
-    title.trim(),
-    category,
-    desc.trim(),
-    want.trim()
-  ]);
   const matchingPriceSuggestion =
     priceSuggestion?.key === JSON.stringify([category, cond])
       ? priceSuggestion.data
       : null;
-  const matchingSafetyReview =
-    safetyReview?.key === safetyReviewKey ? safetyReview.data : null;
-  const matchingSafetyError =
-    safetyError?.key === safetyReviewKey ? safetyError.message : '';
 
   useEffect(() => {
     if (editItem) {
@@ -75,8 +61,6 @@ export default function PostListingModal() {
     setBanWarn('');
     setPriceSuggestion(null);
     setPriceSuggestionError('');
-    setSafetyReview(null);
-    setSafetyError(null);
   }, [editItem, postModal.type, postModal.category, postModal.title, postModal.open]);
 
   if (!postModal.open) return null;
@@ -123,7 +107,7 @@ export default function PostListingModal() {
     setPhotos(photos.filter((_, i) => i !== idx));
   };
 
-  const submitListing = async (skipSafetyCheck = false) => {
+  const submitListing = async () => {
     if (!title.trim()) {
       toast('Enter a title before publishing');
       return;
@@ -156,30 +140,13 @@ export default function PostListingModal() {
       desc: desc.trim()
     };
 
-    if (processingListing || checkingSafety) return;
+    if (processingListing) return;
     setProcessingListing(true);
-    setSafetyError(null);
     try {
-      if (!skipSafetyCheck && !matchingSafetyReview) {
-        setCheckingSafety(true);
-        const result = await checkListingSafety({
-          title: listingData.title,
-          category: listingData.category,
-          description: listingData.desc,
-          want: listingData.want
-        });
-        setSafetyReview({ key: safetyReviewKey, data: result });
-        if (result.flagged) return;
-      }
-
       await saveListingItem(listingData, isEditing ? editItem.id : null);
     } catch (error) {
-      setSafetyError({
-        key: safetyReviewKey,
-        message: error.message || 'Safety review could not be completed.'
-      });
+      toast(error.message || 'Listing could not be published.');
     } finally {
-      setCheckingSafety(false);
       setProcessingListing(false);
     }
   };
@@ -430,57 +397,23 @@ export default function PostListingModal() {
           <p className="note policy">
             Not allowed: {RULES.map((r) => r.toLowerCase()).join('; ')}. Listings that break these rules are removed.
           </p>
-          <p className="note">
-            Before publishing, an AI safety review checks the title, category, description, and swap request for possible concerns.
-            These text fields are sent to Google Gemini; on its free tier, Google may use submissions to improve its products.
-            Do not include private information. The review is advisory and can make mistakes.
-          </p>
 
           {banWarn && (
             <p className="err" role="alert">
               {banWarn}
             </p>
           )}
-          {matchingSafetyReview?.flagged && (
-            <div className="note" role="alert">
-              <strong>Review before publishing:</strong>
-              <ul>
-                {matchingSafetyReview.reasons.map((reason, index) => (
-                  <li key={`${index}-${reason}`}>{reason}</li>
-                ))}
-              </ul>
-              <span>This is an automated warning, not a finding of wrongdoing. You can edit the listing or choose to continue.</span>
-            </div>
-          )}
-          {matchingSafetyError && (
-            <div className="err" role="alert">
-              <p>{matchingSafetyError}</p>
-              <p>The existing posting rules still apply. You may retry the review or explicitly continue without it.</p>
-              <button
-                type="button"
-                className="btn btn-ghost sm"
-                disabled={processingListing || checkingSafety}
-                onClick={() => submitListing(true)}
-              >
-                Publish without AI review
-              </button>
-            </div>
-          )}
 
           <div className="actions">
             <button type="button" className="btn btn-ghost" onClick={handleClose}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-dark" disabled={processingListing || checkingSafety}>
-              {checkingSafety
-                ? 'Reviewing listing…'
-                : processingListing
-                  ? 'Publishing…'
-                  : matchingSafetyReview?.flagged
-                    ? 'Publish anyway'
-                    : isEditing
-                      ? 'Review & save changes'
-                      : 'Review & publish'}
+            <button type="submit" className="btn btn-dark" disabled={processingListing}>
+              {processingListing
+                ? 'Publishing…'
+                : isEditing
+                  ? 'Save changes'
+                  : 'Publish'}
             </button>
           </div>
           </fieldset>

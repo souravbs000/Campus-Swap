@@ -42,9 +42,3 @@ export function fetchPriceSuggestion({ category, condition }) {
     body: { category, condition }
   });
 }
-
-export function checkListingSafety({ title, category, description, want }) {
-  return invokeEdgeFunction('safety-check', {
-    body: { title, category, description, want }
-  });
-}
