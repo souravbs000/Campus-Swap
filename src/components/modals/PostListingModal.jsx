@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { CATEGORIES, CONDS, PLACES, RULES } from '../../constants';
 import { resizeImage, bannedHit, photosOf } from '../../utils/helpers';
-import { fetchPriceSuggestion } from '../../lib/edgeFunctions';
+import { checkListingSafety, fetchPriceSuggestion } from '../../lib/edgeFunctions';
 
 export default function PostListingModal() {
   const { postModal, setPostModal, saveListingItem, toast } = useApp();
@@ -25,12 +25,23 @@ export default function PostListingModal() {
   const [priceSuggestion, setPriceSuggestion] = useState(null);
   const [priceSuggestionError, setPriceSuggestionError] = useState('');
   const [loadingPriceSuggestion, setLoadingPriceSuggestion] = useState(false);
+  const [safetyReview, setSafetyReview] = useState(null);
   const [processingListing, setProcessingListing] = useState(false);
+  const [checkingSafety, setCheckingSafety] = useState(false);
 
+  const safetyReviewKey = JSON.stringify([
+    type,
+    title.trim(),
+    category,
+    desc.trim(),
+    want.trim()
+  ]);
   const matchingPriceSuggestion =
     priceSuggestion?.key === JSON.stringify([category, cond])
       ? priceSuggestion.data
       : null;
+  const matchingSafetyReview =
+    safetyReview?.key === safetyReviewKey ? safetyReview.data : null;
 
   useEffect(() => {
     if (editItem) {
@@ -61,6 +72,7 @@ export default function PostListingModal() {
     setBanWarn('');
     setPriceSuggestion(null);
     setPriceSuggestionError('');
+    setSafetyReview(null);
   }, [editItem, postModal.type, postModal.category, postModal.title, postModal.open]);
 
   if (!postModal.open) return null;
@@ -140,9 +152,29 @@ export default function PostListingModal() {
       desc: desc.trim()
     };
 
-    if (processingListing) return;
+    if (processingListing || checkingSafety) return;
     setProcessingListing(true);
     try {
+      if (!matchingSafetyReview) {
+        setCheckingSafety(true);
+        try {
+          const result = await checkListingSafety({
+            title: listingData.title,
+            category: listingData.category,
+            description: listingData.desc,
+            want: listingData.want
+          });
+          setSafetyReview({ key: safetyReviewKey, data: result });
+          if (result.flagged) return;
+        } catch {
+          // If the review is unavailable, continue with the existing posting rules.
+        } finally {
+          setCheckingSafety(false);
+        }
+      } else if (matchingSafetyReview.flagged) {
+        return;
+      }
+
       await saveListingItem(listingData, isEditing ? editItem.id : null);
     } catch (error) {
       toast(error.message || 'Listing could not be published.');
@@ -403,17 +435,30 @@ export default function PostListingModal() {
               {banWarn}
             </p>
           )}
+          {matchingSafetyReview?.flagged && (
+            <div className="err" role="alert">
+              <strong>Unable to publish this listing:</strong>
+              <ul>
+                {matchingSafetyReview.reasons.map((reason, index) => (
+                  <li key={`${index}-${reason}`}>{reason}</li>
+                ))}
+              </ul>
+              <span>Edit the listing to remove the harmful or unsafe content.</span>
+            </div>
+          )}
 
           <div className="actions">
             <button type="button" className="btn btn-ghost" onClick={handleClose}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-dark" disabled={processingListing}>
-              {processingListing
+            <button type="submit" className="btn btn-dark" disabled={processingListing || checkingSafety}>
+              {checkingSafety
+                ? 'Checking listing…'
+                : processingListing
                 ? 'Publishing…'
                 : isEditing
-                  ? 'Save changes'
-                  : 'Publish'}
+                  ? 'Review & save changes'
+                  : 'Review & publish'}
             </button>
           </div>
           </fieldset>
