@@ -18,8 +18,7 @@ export const HINTS = {
   sell: 'Turn things you no longer use into cash.',
   swap: 'Trade something you have for something you need.',
   donate: 'Give items a second life with someone on campus.',
-  request: "Can't find it? Ask campus and let students offer it to you.",
-  lease: 'Find or share a room, sublet, or lease with students nearby.'
+  request: "Can't find it? Ask campus and let students offer it to you."
 };
 
 export const ACTIONS = {
@@ -27,8 +26,7 @@ export const ACTIONS = {
   sell: 'Start selling',
   swap: 'Start a swap',
   donate: 'Donate an item',
-  request: 'Request an item',
-  lease: 'Post a lease'
+  request: 'Request an item'
 };
 
 export const PLACEHOLDERS = {
@@ -36,8 +34,7 @@ export const PLACEHOLDERS = {
   sell: 'What do you want to sell?',
   swap: 'What do you want to swap?',
   donate: 'What do you want to donate?',
-  request: 'What are you looking for?',
-  lease: 'Room, sublet, or lease details'
+  request: 'What are you looking for?'
 };
 
 export const LABELS = {

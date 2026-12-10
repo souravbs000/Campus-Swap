@@ -20,8 +20,8 @@ export default function Hero({ onSearch }) {
       requireLogin(() => {
         setPostModal({
           open: true,
-          type: mode === 'lease' ? 'sell' : mode,
-          category: mode === 'lease' ? 'Lease' : '',
+          type: mode,
+          category: '',
           title
         });
       });
@@ -38,7 +38,7 @@ export default function Hero({ onSearch }) {
       <p className="lead">Buy, sell, swap or donate with students you can actually meet between classes.</p>
 
       <div className="modes" role="tablist" aria-label="What do you want to do?">
-        {['buy', 'sell', 'swap', 'donate', 'request', 'lease'].map((m) => (
+        {['buy', 'sell', 'swap', 'donate', 'request'].map((m) => (
           <button
             key={m}
             type="button"
